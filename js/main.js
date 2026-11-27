@@ -1,0 +1,113 @@
+// 入力・ゲームループ・UI・セーブ
+import { WIDTH, HEIGHT, PADS, TOWERS, META, STAGES } from './config.js';
+import { Game } from './game.js';
+import * as art from './art.js';
+
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+const SAVE_KEY = 'mamono-td-save-v1';
+
+let save = { points: 0, meta: { dmg: 0, gauge: 0, gold: 0 }, cleared: 0 };
+try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* 壊れたセーブは無視 */ }
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
+
+let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false;
+
+function start() {
+  game = new Game(0, save.meta);
+  art.clearEffects();
+  paused = false; rewarded = false;
+  $('overlay').style.display = 'none';
+  $('pause').textContent = '⏸';
+}
+
+function showTitle() {
+  const ov = $('overlay');
+  ov.style.display = 'flex';
+  const rows = Object.entries(META.upgrades).map(([k, u]) => {
+    const lv = save.meta[k] || 0, cost = lv + 1;
+    const dis = save.points < cost || lv >= META.maxLevel ? 'disabled' : '';
+    return `<div class="up">${u.name} Lv${lv} (${u.desc}) <button data-up="${k}" ${dis}>強化 (${cost}pt)</button></div>`;
+  }).join('');
+  const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>+${game.rewardPoints()}pt 獲得（残りライフ ${game.lives}）</div>`
+    : game && game.state === 'lost' ? '<h1>ゲームオーバー</h1><div>強さを育ててもう一度！</div>'
+    : '<h1>魔物の大群を吹き飛ばせ</h1><div>' + STAGES[0].name + '</div>';
+  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${rows}<button id="go">${game ? 'もう一度あそぶ' : 'ステージ1 スタート'}</button>`;
+  $('go').onclick = start;
+  ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => {
+    const k = b.dataset.up, cost = (save.meta[k] || 0) + 1;
+    if (save.points < cost) return;
+    save.points -= cost; save.meta[k] = (save.meta[k] || 0) + 1;
+    persist(); showTitle();
+  });
+}
+
+// タワー選択ボタン
+document.querySelectorAll('.tw').forEach(b => {
+  const d = TOWERS[b.dataset.t];
+  b.innerHTML = `${d.name}<br>${d.cost}G<br><small>${d.desc}</small>`;
+  b.onclick = () => { selected = b.dataset.t; };
+});
+$('ult').onclick = () => game && game.castUltimate();
+$('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent = '×' + speed; };
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
+addEventListener('keydown', e => {
+  if (e.key === '1') selected = 'archer';
+  if (e.key === '2') selected = 'mage';
+  if (e.key === '3') selected = 'ice';
+  if (e.code === 'Space') { e.preventDefault(); game && game.castUltimate(); }
+});
+
+// キャンバス座標 → 置き場所
+function padAt(ev) {
+  const r = canvas.getBoundingClientRect();
+  const x = (ev.clientX - r.left) * WIDTH / r.width, y = (ev.clientY - r.top) * HEIGHT / r.height;
+  let best = -1, bd = 28;
+  PADS.forEach(([px, py], i) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+canvas.addEventListener('pointermove', e => { hoverPad = padAt(e); });
+canvas.addEventListener('pointerleave', () => { hoverPad = -1; });
+canvas.addEventListener('pointerdown', e => {
+  hoverPad = padAt(e);
+  if (game && hoverPad >= 0) game.placeTower(hoverPad, selected);
+});
+
+const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+
+let last = performance.now();
+function frame(nowMs) {
+  const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  if (game) {
+    if (!paused && !portrait() && game.state === 'playing') {
+      for (let i = 0; i < speed; i++) game.update(dt);
+    }
+    for (const ev of game.events) art.onEvent(ev);
+    game.events.length = 0;
+    art.updateEffects(dt);
+    art.render(ctx, game, { hoverPad, selected }, nowMs / 1000);
+
+    $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
+    $('lives').textContent = `❤ ${game.lives}`;
+    const t = Math.max(0, Math.ceil(game.totalTime - game.time));
+    $('timer').textContent = `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('gauge').style.width = (game.gauge / 100 * 100) + '%';
+    $('ult').classList.toggle('ready', game.ultimateReady);
+    document.querySelectorAll('.tw').forEach(b => {
+      b.classList.toggle('sel', b.dataset.t === selected);
+      b.disabled = game.gold < TOWERS[b.dataset.t].cost;
+    });
+    if (game.state !== 'playing' && !rewarded) {
+      rewarded = true;
+      if (game.state === 'won') { save.points += game.rewardPoints(); save.cleared = Math.max(save.cleared, 1); persist(); }
+      setTimeout(showTitle, 800);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// テスト・デバッグ用に公開
+window.__td = { get game() { return game; }, start, save };
+
+showTitle();
+requestAnimationFrame(frame);

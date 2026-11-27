@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>魔物の大群を吹き飛ばせ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="rotate">📱➡️🔄<br>横向きにしてね</div>
+<div id="app">
+  <div id="stage">
+    <canvas id="c" width="960" height="540"></canvas>
+    <div id="hud">
+      <span id="gold"></span><span id="lives"></span><span id="timer"></span>
+      <button id="speed">×1</button><button id="pause">⏸</button>
+    </div>
+    <div id="bar">
+      <button class="tw" data-t="archer"></button>
+      <button class="tw" data-t="mage"></button>
+      <button class="tw" data-t="ice"></button>
+      <button id="ult">必殺魔法<div id="gaugeBox"><div id="gauge"></div></div></button>
+    </div>
+    <div id="overlay"></div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
