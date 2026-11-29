@@ -1,0 +1,168 @@
+// ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
+import { PATH, PADS, TOWERS, ENEMIES, ULTIMATE, START, META, STAGES } from './config.js';
+
+const segs = [];
+let total = 0;
+for (let i = 0; i < PATH.length - 1; i++) {
+  const [x1, y1] = PATH[i], [x2, y2] = PATH[i + 1];
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  segs.push({ x1, y1, x2, y2, len, start: total });
+  total += len;
+}
+export const PATH_LENGTH = total;
+
+export function posAt(d) {
+  d = Math.max(0, Math.min(total, d));
+  for (const s of segs) {
+    if (d <= s.start + s.len) {
+      const t = (d - s.start) / s.len;
+      return { x: s.x1 + (s.x2 - s.x1) * t, y: s.y1 + (s.y2 - s.y1) * t };
+    }
+  }
+  const l = segs[segs.length - 1];
+  return { x: l.x2, y: l.y2 };
+}
+
+export class Game {
+  constructor(stageIndex = 0, meta = { dmg: 0, gauge: 0, gold: 0 }) {
+    this.stage = STAGES[stageIndex];
+    this.meta = meta;
+    this.state = 'playing'; // playing | won | lost
+    this.time = 0;
+    this.gold = START.gold + META.upgrades.gold.per * (meta.gold || 0);
+    this.lives = START.lives;
+    this.gauge = 0;
+    this.enemies = [];
+    this.towers = []; // {type,pad,x,y,cd}
+    this.projectiles = [];
+    this.events = []; // 描画側が消費する {type,x,y,...}
+    this.nextSpawn = 0;
+    this.nextId = 1;
+    this.kills = 0;
+  }
+
+  get dmgMult() { return 1 + META.upgrades.dmg.per * (this.meta.dmg || 0); }
+  get gaugeMult() { return 1 + META.upgrades.gauge.per * (this.meta.gauge || 0); }
+  get ultimateReady() { return this.gauge >= ULTIMATE.max; }
+  get totalTime() { return this.stage.spawns[this.stage.spawns.length - 1].t; }
+
+  placeTower(padIndex, type) {
+    const def = TOWERS[type];
+    if (this.state !== 'playing' || !def || !PADS[padIndex]) return false;
+    if (this.towers.some(t => t.pad === padIndex)) return false;
+    if (this.gold < def.cost) return false;
+    this.gold -= def.cost;
+    const [x, y] = PADS[padIndex];
+    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0 });
+    this.events.push({ type: 'place', x, y, tower: type });
+    return true;
+  }
+
+  castUltimate() {
+    if (this.state !== 'playing' || !this.ultimateReady) return false;
+    this.gauge = 0;
+    this.events.push({ type: 'ultimate' });
+    for (const e of this.enemies.slice()) {
+      const def = ENEMIES[e.type];
+      this.events.push({ type: 'ultHit', x: e.x, y: e.y });
+      e.dist = Math.max(0, e.dist - ULTIMATE.knock);
+      this.damage(e, def.boss ? ULTIMATE.bossDamage : ULTIMATE.damage, true);
+    }
+    return true;
+  }
+
+  damage(e, amount, noFlash) {
+    if (e.hp <= 0) return;
+    e.hp -= amount;
+    e.flash = noFlash ? 0 : 0.08;
+    if (e.hp <= 0) {
+      const def = ENEMIES[e.type];
+      this.gold += def.gold;
+      this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge * this.gaugeMult);
+      this.kills++;
+      this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type });
+    }
+  }
+
+  update(dt) {
+    if (this.state !== 'playing') return;
+    this.time += dt;
+    this.gauge = Math.min(ULTIMATE.max, this.gauge + ULTIMATE.passivePerSec * this.gaugeMult * dt);
+
+    const sp = this.stage.spawns;
+    while (this.nextSpawn < sp.length && sp[this.nextSpawn].t <= this.time) {
+      const def = ENEMIES[sp[this.nextSpawn].type];
+      const p = posAt(0);
+      this.enemies.push({
+        id: this.nextId++, type: sp[this.nextSpawn].type, hp: def.hp, maxHp: def.hp,
+        dist: 0, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0,
+      });
+      this.nextSpawn++;
+    }
+
+    for (const e of this.enemies) {
+      const def = ENEMIES[e.type];
+      const m = this.time < e.slowUntil ? e.slow : 1;
+      e.dist += def.speed * m * dt;
+      e.flash = Math.max(0, e.flash - dt);
+      const p = posAt(e.dist);
+      e.x = p.x; e.y = p.y;
+      if (e.dist >= PATH_LENGTH) {
+        this.lives -= def.leak;
+        e.hp = 0; e.leaked = true;
+        this.events.push({ type: 'leak', x: e.x, y: e.y });
+      }
+    }
+
+    for (const t of this.towers) {
+      const def = TOWERS[t.type];
+      t.cd -= dt;
+      if (t.cd > 0) continue;
+      let best = null;
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (Math.hypot(e.x - t.x, e.y - t.y) > def.range) continue;
+        if (def.slow && this.time < e.slowUntil && best && this.time >= best.slowUntil) continue;
+        if (!best || e.dist > best.dist) best = e;
+      }
+      if (!best) continue;
+      t.cd = def.cooldown;
+      t.angle = Math.atan2(best.y - t.y, best.x - t.x);
+      this.projectiles.push({ x: t.x, y: t.y, tx: best.x, ty: best.y, target: best, tower: t.type });
+      this.events.push({ type: 'shoot', x: t.x, y: t.y, tower: t.type });
+    }
+
+    for (const p of this.projectiles) {
+      const def = TOWERS[p.tower];
+      if (p.target.hp > 0) { p.tx = p.target.x; p.ty = p.target.y; }
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), step = def.projSpeed * dt;
+      if (d <= step) { this.impact(p, def); p.done = true; }
+      else { p.x += dx / d * step; p.y += dy / d * step; }
+    }
+
+    this.enemies = this.enemies.filter(e => e.hp > 0);
+    this.projectiles = this.projectiles.filter(p => !p.done);
+
+    if (this.lives <= 0) { this.lives = 0; this.state = 'lost'; }
+    else if (this.nextSpawn >= sp.length && this.enemies.length === 0) this.state = 'won';
+  }
+
+  impact(p, def) {
+    const dmg = def.damage * this.dmgMult;
+    const victims = def.splash
+      ? this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.tx, e.y - p.ty) <= def.splash)
+      : (p.target.hp > 0 ? [p.target] : []);
+    this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, radius: def.splash });
+    for (const e of victims) {
+      if (def.slow) { e.slow = def.slow; e.slowUntil = this.time + def.slowTime; }
+      if (def.knock && !ENEMIES[e.type].boss) e.dist = Math.max(0, e.dist - def.knock);
+      this.damage(e, dmg);
+    }
+  }
+
+  // クリア報酬ポイント
+  rewardPoints() {
+    if (this.state !== 'won') return 0;
+    return META.clearPoints + (this.lives >= META.perfectLives ? META.perfectBonus : 0);
+  }
+}

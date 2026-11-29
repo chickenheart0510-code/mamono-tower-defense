@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8">
+<!-- ブラウザ実動確認用: chromium --headless --virtual-time-budget=40000 --screenshot ... http://localhost:8123/test/browser.html -->
+<iframe src="../index.html" style="border:0;width:1280px;height:720px"></iframe>
+<script>
+const f = document.querySelector('iframe');
+f.onload = () => {
+  const w = f.contentWindow, td = w.__td;
+  td.start();
+  const g = () => td.game;
+  g().gold = 2000;
+  [[4,'archer'],[0,'archer'],[8,'mage'],[6,'ice'],[2,'mage'],[7,'archer']].forEach(([p,t]) => g().placeTower(p,t));
+  setTimeout(() => { g().gauge = 100; g().time = 120; }, 100);
+  setTimeout(() => w.document.getElementById('ult').click(), 18000);
+};
+</script>

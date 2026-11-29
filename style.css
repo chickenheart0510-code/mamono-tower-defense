@@ -1,0 +1,21 @@
+html,body{margin:0;height:100%;background:#111;color:#fff;font-family:sans-serif;overflow:hidden;user-select:none}
+#app{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+#stage{position:relative;aspect-ratio:16/9;width:min(100vw,calc(100vh*16/9));max-height:100vh}
+canvas{width:100%;height:100%;display:block}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;gap:16px;align-items:center;padding:6px 12px;background:rgba(0,0,0,.45);font-size:clamp(12px,2.2vw,20px)}
+#hud button{margin-left:auto}#hud button+button{margin-left:0}
+#bar{position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px;padding:6px;background:rgba(0,0,0,.55)}
+button{font-size:clamp(11px,1.8vw,16px);padding:6px 10px;border:2px solid #888;border-radius:6px;background:#333;color:#fff;cursor:pointer}
+button.sel{border-color:#ff0;background:#554}
+button:disabled{opacity:.45;cursor:default}
+.tw{flex:1}
+#ult{flex:1.4;position:relative;border-color:#fa0}
+#ult.ready{background:#a60;animation:p .6s infinite alternate}
+@keyframes p{to{transform:scale(1.04)}}
+#gaugeBox{height:8px;background:#222;margin-top:4px;border-radius:4px;overflow:hidden}
+#gauge{height:100%;width:0;background:linear-gradient(90deg,#fc0,#f60)}
+#overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(0,0,0,.72);text-align:center;font-size:clamp(12px,2vw,18px)}
+#overlay h1{margin:0;font-size:clamp(20px,4vw,40px)}
+#overlay .up{display:flex;gap:8px;align-items:center}
+#rotate{display:none;position:fixed;inset:0;z-index:10;background:#111;align-items:center;justify-content:center;text-align:center;font-size:8vw;line-height:1.5}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}#app{display:none}}

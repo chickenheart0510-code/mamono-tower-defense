@@ -1,0 +1,140 @@
+// 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
+// 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
+// ロジック(game.js)・数値(config.js)には触らなくてよい。
+import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES } from './config.js';
+
+const particles = [];
+let flash = 0;
+let shake = 0;
+
+function drawBackground(ctx) {
+  ctx.fillStyle = '#2f5d34';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+}
+
+function drawPath(ctx) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  PATH.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.strokeStyle = '#8b6b3e'; ctx.lineWidth = PATH_WIDTH + 8; ctx.stroke();
+  ctx.strokeStyle = '#c9a56a'; ctx.lineWidth = PATH_WIDTH; ctx.stroke();
+}
+
+function drawPad(ctx, x, y, hover, canBuild) {
+  ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2);
+  ctx.fillStyle = hover ? (canBuild ? 'rgba(255,255,255,.55)' : 'rgba(255,80,80,.5)') : 'rgba(0,0,0,.25)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function drawTower(ctx, t) {
+  const def = TOWERS[t.type];
+  ctx.fillStyle = '#555'; ctx.fillRect(t.x - 14, t.y - 4, 28, 20);
+  ctx.fillStyle = def.color;
+  ctx.beginPath(); ctx.arc(t.x, t.y - 6, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.translate(t.x, t.y - 6); ctx.rotate(t.angle);
+  ctx.fillStyle = '#fff'; ctx.fillRect(4, -2, 14, 4);
+  ctx.restore();
+}
+
+function drawRange(ctx, x, y, range) {
+  ctx.beginPath(); ctx.arc(x, y, range, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function drawEnemy(ctx, e, now) {
+  const def = ENEMIES[e.type];
+  const s = def.size;
+  const bob = Math.sin(now * 10 + e.id) * 1.5;
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.8, s, s * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = e.flash > 0 ? '#fff' : def.color;
+  ctx.beginPath(); ctx.arc(e.x, e.y + bob, s, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fff'; // 目
+  ctx.fillRect(e.x - s * 0.5, e.y + bob - s * 0.3, s * 0.35, s * 0.35);
+  ctx.fillRect(e.x + s * 0.15, e.y + bob - s * 0.3, s * 0.35, s * 0.35);
+  if (e.hp < e.maxHp) { // HPバー
+    ctx.fillStyle = '#400'; ctx.fillRect(e.x - s, e.y - s - 8, s * 2, 4);
+    ctx.fillStyle = '#4e4'; ctx.fillRect(e.x - s, e.y - s - 8, s * 2 * Math.max(0, e.hp / e.maxHp), 4);
+  }
+  if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y + bob, s + 3, 0, Math.PI * 2); ctx.stroke(); }
+}
+
+function drawProjectile(ctx, p) {
+  ctx.fillStyle = TOWERS[p.tower].color;
+  const r = p.tower === 'mage' ? 7 : p.tower === 'ice' ? 5 : 3;
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function burst(x, y, color, n, speed, life, size = 3) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, color, size });
+  }
+}
+
+// ゲームロジックのイベントを演出に変換（爽快感の演出はここ）
+export function onEvent(ev) {
+  switch (ev.type) {
+    case 'impact':
+      if (ev.radius) {
+        particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.3, max: 0.3, color: TOWERS[ev.tower].color });
+        burst(ev.x, ev.y, TOWERS[ev.tower].color, 14, 200, 0.4, 4);
+        if (ev.tower === 'mage') shake = Math.max(shake, 0.12);
+      } else burst(ev.x, ev.y, '#fff', 3, 80, 0.2, 2);
+      break;
+    case 'kill':
+      burst(ev.x, ev.y, ENEMIES[ev.enemy].color, ENEMIES[ev.enemy].boss ? 60 : 10, 220, 0.5, 4);
+      if (ENEMIES[ev.enemy].boss) { flash = 0.6; shake = 0.6; }
+      break;
+    case 'ultimate': flash = 0.5; shake = 0.5; break;
+    case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
+    case 'leak': flash = Math.max(flash, 0.15); break;
+    case 'place': burst(ev.x, ev.y, '#fff', 12, 120, 0.4, 3); break;
+  }
+}
+
+export function updateEffects(dt) {
+  for (const p of particles) {
+    p.life -= dt;
+    if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+  }
+  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+  flash = Math.max(0, flash - dt); shake = Math.max(0, shake - dt);
+}
+
+export function clearEffects() { particles.length = 0; flash = 0; shake = 0; }
+
+// 1フレーム分を全部描く。ui = {hoverPad, selected}
+export function render(ctx, game, ui, now) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
+  drawBackground(ctx);
+  drawPath(ctx);
+  PADS.forEach(([x, y], i) => {
+    if (game.towers.some(t => t.pad === i)) return;
+    drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost);
+  });
+  if (ui.hoverPad >= 0 && ui.selected) {
+    const [x, y] = PADS[ui.hoverPad];
+    drawRange(ctx, x, y, TOWERS[ui.selected].range);
+  }
+  for (const t of game.towers) drawTower(ctx, t);
+  for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, now); }
+  for (const p of game.projectiles) drawProjectile(ctx, p);
+  for (const p of particles) {
+    const a = Math.max(0, p.life / p.max);
+    ctx.globalAlpha = a;
+    if (p.ring) {
+      ctx.strokeStyle = p.color; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 - a * 0.5), 0, Math.PI * 2); ctx.stroke();
+    } else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (flash > 0) { ctx.fillStyle = `rgba(255,240,180,${Math.min(0.8, flash)})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+}
