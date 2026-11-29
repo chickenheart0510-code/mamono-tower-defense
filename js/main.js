@@ -51,6 +51,12 @@ document.querySelectorAll('.tw').forEach(b => {
 $('ult').onclick = () => game && game.castUltimate();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent = '×' + speed; };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
+const fsEl = document.documentElement;
+if (!fsEl.requestFullscreen) $('fs').style.display = 'none';
+$('fs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else fsEl.requestFullscreen().catch(() => {});
+};
 addEventListener('keydown', e => {
   if (e.key === '1') selected = 'archer';
   if (e.key === '2') selected = 'mage';

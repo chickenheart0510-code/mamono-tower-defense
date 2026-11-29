@@ -1,9 +1,9 @@
-html,body{margin:0;height:100%;background:#111;color:#fff;font-family:sans-serif;overflow:hidden;user-select:none}
-#app{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
-#stage{position:relative;aspect-ratio:16/9;width:min(100vw,calc(100vh*16/9));max-height:100vh}
+html,body{margin:0;height:100%;height:100dvh;background:#111;color:#fff;font-family:sans-serif;overflow:hidden;user-select:none}
+#app{display:flex;align-items:center;justify-content:center;width:100%;height:100%;height:100dvh;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{position:relative;aspect-ratio:16/9;width:min(100%,calc(100dvh*16/9));max-height:100%}
 canvas{width:100%;height:100%;display:block}
 #hud{position:absolute;top:0;left:0;right:0;display:flex;gap:16px;align-items:center;padding:6px 12px;background:rgba(0,0,0,.45);font-size:clamp(12px,2.2vw,20px)}
-#hud button{margin-left:auto}#hud button+button{margin-left:0}
+#hud button{margin-left:auto}#hud button+button{margin-left:0}#fs{display:inline-block}
 #bar{position:absolute;bottom:0;left:0;right:0;display:flex;gap:8px;padding:6px;background:rgba(0,0,0,.55)}
 button{font-size:clamp(11px,1.8vw,16px);padding:6px 10px;border:2px solid #888;border-radius:6px;background:#333;color:#fff;cursor:pointer}
 button.sel{border-color:#ff0;background:#554}
@@ -19,3 +19,16 @@ button:disabled{opacity:.45;cursor:default}
 #overlay .up{display:flex;gap:8px;align-items:center}
 #rotate{display:none;position:fixed;inset:0;z-index:10;background:#111;align-items:center;justify-content:center;text-align:center;font-size:8vw;line-height:1.5}
 @media (orientation:portrait) and (max-width:900px){#rotate{display:flex}#app{display:none}}
+
+/* スマホ横画面: 塔ボタンは右の縦列に出してマップと重ねない。上はアドレスバー分の余白 */
+@media (orientation:landscape) and (max-height:520px){
+  #app{padding-top:max(env(safe-area-inset-top),6px)}
+  #stage{--side:92px;margin-right:var(--side);width:min(calc(100% - var(--side)),calc((100dvh - 12px)*16/9));max-height:calc(100dvh - 12px)}
+  #hud{gap:10px;padding:2px 8px;font-size:12px}
+  #hud button{font-size:11px;padding:2px 6px}
+  #bar{top:0;bottom:0;left:100%;right:auto;width:var(--side);flex-direction:column;gap:4px;padding:0 0 0 4px;background:none;box-sizing:border-box}
+  #bar button{font-size:11px;padding:3px 2px;line-height:1.2}
+  .tw small{display:none}
+  .tw{flex:1}#ult{flex:1.2}
+  #gaugeBox{height:6px;margin-top:2px}
+}
