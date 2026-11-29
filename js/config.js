@@ -35,9 +35,9 @@ export const TOWERS = {
 };
 
 export const ENEMIES = {
-  goblin: { name: 'ゴブリン', hp: 30, speed: 60, gold: 6, gauge: 2, leak: 1, size: 11, color: '#6aa84f' },
-  wolf:   { name: 'ウルフ',   hp: 22, speed: 105, gold: 5, gauge: 2, leak: 1, size: 10, color: '#8a8a8a' },
-  orc:    { name: 'オーク',   hp: 140, speed: 40, gold: 14, gauge: 4, leak: 2, size: 16, color: '#a0522d' },
+  goblin: { name: 'ゴブリン', hp: 22, speed: 60, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f' },
+  wolf:   { name: 'ウルフ',   hp: 16, speed: 105, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a' },
+  orc:    { name: 'オーク',   hp: 140, speed: 40, gold: 10, gauge: 3, leak: 2, size: 16, color: '#a0522d' },
   boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true },
 };
 
@@ -45,7 +45,7 @@ export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
 };
 
-export const START = { gold: 150, lives: 20 };
+export const START = { gold: 130, lives: 20 };
 
 // 強さの持ち越し（クリア報酬ポイントで強化）
 export const META = {
@@ -58,22 +58,30 @@ export const META = {
   maxLevel: 10,
 };
 
-// ステージ1: 約5分。waves 10本 + ボス
+// ステージ1: 約4.5分。waves 10本 + ボス前の大群 + ボス
+// 数を増やして1体を弱くし、後半はHP倍率とオーク比率で難しくする
+export const WAVE = { baseCount: 16, countPerWave: 6, hpPerWave: 0.22, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
+export const HORDE = { t: 245, count: 14, gap: 0.5, hpMult: 2.2 }; // ボス前の強敵団体
+export const BOSS_TIME = 262;
+
 function makeStage1() {
   const spawns = [];
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
-    const count = 8 + w * 3;
-    const gap = Math.max(0.35, 1.0 - w * 0.06);
+    const count = WAVE.baseCount + w * WAVE.countPerWave;
+    const gap = Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep);
+    const hpMult = 1 + w * WAVE.hpPerWave;
     for (let i = 0; i < count; i++) {
       let type = 'goblin';
       if (w >= 2 && i % 4 === 3) type = 'wolf';
-      if (w >= 4 && i % 6 === 5) type = 'orc';
-      if (w >= 7 && i % 3 === 2) type = 'orc';
-      spawns.push({ t: start + i * gap, type });
+      if (w >= 3 && i % 6 === 5) type = 'orc';
+      if (w >= 6 && i % 3 === 2) type = 'orc';
+      if (w >= 8 && i % 2 === 1) type = 'orc';
+      spawns.push({ t: start + i * gap, type, hpMult });
     }
   }
-  spawns.push({ t: 250, type: 'boss' });
+  for (let i = 0; i < HORDE.count; i++) spawns.push({ t: HORDE.t + i * HORDE.gap, type: 'orc', hpMult: HORDE.hpMult });
+  spawns.push({ t: BOSS_TIME, type: 'boss' });
   spawns.sort((a, b) => a.t - b.t);
   return { name: 'ステージ1 はじまりの街道', spawns };
 }
