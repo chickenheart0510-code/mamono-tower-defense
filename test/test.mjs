@@ -89,12 +89,27 @@ t('ステージ1: 普通に遊べばクリアできる (ボット)', () => {
   const g = bot({ dmg: 0, gauge: 0, gold: 0 });
   console.log('   bot結果:', g.state, 'lives', g.lives, 'time', g.time.toFixed(0) + 's', 'kills', g.kills);
   assert.equal(g.state, 'won');
+  assert.ok(g.lives < START.lives && g.lives >= 8, '少しライフが減る(後半で抜けてくる)');
   assert.ok(g.time > 240 && g.time < 400, '約5分');
 });
 t('ステージ1: 必殺なし・強化なしだと必殺ありでも悪化しない', () => {
   const a = bot({ dmg: 0, gauge: 0, gold: 0 }, true), b = bot({ dmg: 0, gauge: 0, gold: 0 }, false);
   console.log('   必殺あり lives', a.lives, '/ なし', b.state, b.lives);
   assert.ok(a.lives >= b.lives);
+});
+
+t('塔が少ない(弓だけ)と負ける', () => {
+  const g = new Game();
+  const pads = [4, 0, 8, 6, 2, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
+  let k = 0;
+  for (let i = 0; i < 20000 && g.state === 'playing'; i++) { if (k < pads.length && g.placeTower(pads[k], 'archer')) k++; g.update(0.05); }
+  assert.equal(g.state, 'lost');
+});
+t('ゲージが満タンになると gaugeFull イベントが1回出る', () => {
+  const g = new Game(); g.gauge = ULTIMATE.max - 0.01; g.update(0.1);
+  assert.equal(g.events.filter(e => e.type === 'gaugeFull').length, 1);
+  g.events.length = 0; g.update(0.1);
+  assert.equal(g.events.filter(e => e.type === 'gaugeFull').length, 0);
 });
 
 console.log(`\n${n} tests passed`);

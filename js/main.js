@@ -2,6 +2,7 @@
 import { WIDTH, HEIGHT, PADS, TOWERS, META, STAGES } from './config.js';
 import { Game } from './game.js';
 import * as art from './art.js';
+import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
@@ -15,7 +16,7 @@ let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, 
 
 function start() {
   game = new Game(0, save.meta);
-  art.clearEffects();
+  art.clearEffects(); sound.reset(); sound.unlock();
   paused = false; rewarded = false;
   $('overlay').style.display = 'none';
   $('pause').textContent = '⏸';
@@ -53,6 +54,10 @@ $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
 const fsEl = document.documentElement;
 if (!fsEl.requestFullscreen) $('fs').style.display = 'none';
+const muteBtn = $('mute');
+const showMute = () => { muteBtn.textContent = sound.isMuted() ? '🔇' : '🔊'; };
+showMute();
+muteBtn.onclick = () => { sound.unlock(); sound.setMuted(!sound.isMuted()); showMute(); };
 $('fs').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else fsEl.requestFullscreen().catch(() => {});
@@ -88,9 +93,9 @@ function frame(nowMs) {
     if (!paused && !portrait() && game.state === 'playing') {
       for (let i = 0; i < speed; i++) game.update(dt);
     }
-    for (const ev of game.events) art.onEvent(ev);
+    for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); }
     game.events.length = 0;
-    art.updateEffects(dt);
+    art.updateEffects(dt); sound.tick(dt);
     art.render(ctx, game, { hoverPad, selected }, nowMs / 1000);
 
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
