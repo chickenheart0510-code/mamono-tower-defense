@@ -1,0 +1,113 @@
+// 効果音。Web Audioでその場で合成する（音声ファイルなし）。ロジックには依存しない。
+import { SOUND } from './config.js';
+
+const MUTE_KEY = 'mamono-td-mute';
+let ac = null, master = null, voices = 0, combo = 0, comboT = 0, muted = false;
+try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* ignore */ }
+
+// スマホ(iOS等)はユーザー操作の中でしか音を出せない。最初のタッチ/クリックで起こす。
+export function unlock() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = muted ? 0 : SOUND.volume;
+    const comp = ac.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ac.destination);
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, unlock, { passive: true });
+
+export const isMuted = () => muted;
+export function setMuted(m) {
+  muted = m;
+  try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) { /* ignore */ }
+  if (master) master.gain.value = m ? 0 : SOUND.volume;
+}
+
+// 1音: 周波数f0→f1に変化するトーン。type=波形, vol=音量, dur=長さ(秒), delay=開始遅れ
+function tone(f0, f1, dur, { type = 'sine', vol = 0.3, delay = 0 } = {}) {
+  if (!ac || muted || ac.state !== 'running' || voices >= SOUND.maxVoices) return;
+  const t = ac.currentTime + delay;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  voices++;
+  o.onended = () => { voices--; };
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+// ノイズ（爆発の「ドン」用）。フィルタを閉じていく
+function noise(dur, { vol = 0.4, f0 = 2000, f1 = 200 } = {}) {
+  if (!ac || muted || ac.state !== 'running' || voices >= SOUND.maxVoices) return;
+  const t = ac.currentTime;
+  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'lowpass';
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master);
+  voices++;
+  s.onended = () => { voices--; };
+  s.start(t);
+}
+
+// コンボ段数 → 周波数（ペンタトニックで上がる）
+export function comboFreq(c) {
+  const step = Math.min(c, SOUND.maxSteps), n = SOUND.scale.length;
+  const semis = SOUND.scale[step % n] + 12 * Math.floor(step / n);
+  return SOUND.baseFreq * Math.pow(2, semis / 12);
+}
+
+const last = {};
+const throttle = (k, ms) => { const n = performance.now(); if (n - (last[k] || 0) < ms) return false; last[k] = n; return true; };
+
+export function tick(dt) { comboT -= dt; if (comboT <= 0) combo = 0; }
+export function reset() { combo = 0; comboT = 0; }
+
+export function onEvent(ev) {
+  switch (ev.type) {
+    case 'kill': {
+      const big = ev.enemy === 'boss';
+      const f = comboFreq(combo);
+      combo++; comboT = SOUND.comboWindow;
+      if (big) { noise(0.7, { vol: 0.6, f0: 3000, f1: 80 }); tone(160, 40, 0.8, { type: 'sawtooth', vol: 0.4 }); }
+      tone(f, f * 1.5, 0.14, { type: 'triangle', vol: 0.22 });
+      tone(f * 2, f * 2, 0.08, { type: 'sine', vol: 0.1 });
+      // コンボが続くと「キラッ」と上のきらめきが重なる
+      if (combo >= 5 && combo % 2 === 1 && throttle('sparkle', 60)) tone(f * 4, f * 4, 0.12, { type: 'sine', vol: 0.09, delay: 0.03 });
+      // 節目のコンボは和音で盛り上げる
+      if (combo === 10 || combo === 20 || combo === 30) {
+        [1, 1.25, 1.5, 2].forEach((m, i) => tone(f * m, f * m, 0.35, { type: 'triangle', vol: 0.16, delay: i * 0.05 }));
+      }
+      break;
+    }
+    case 'impact':
+      if (ev.radius && ev.tower === 'mage' && throttle('boom', 70)) {
+        noise(0.28, { vol: 0.45, f0: 1800, f1: 120 });
+        tone(140, 45, 0.25, { type: 'sine', vol: 0.4 });
+      } else if (ev.radius && throttle('ice', 70)) tone(1200, 700, 0.12, { type: 'sine', vol: 0.12 });
+      break;
+    case 'shoot':
+      if (ev.tower === 'archer' && throttle('arrow', 60)) tone(900, 500, 0.05, { type: 'square', vol: 0.03 });
+      break;
+    case 'ultimate':
+      noise(1.0, { vol: 0.7, f0: 4000, f1: 60 });
+      tone(90, 30, 1.0, { type: 'sawtooth', vol: 0.5 });
+      tone(300, 1200, 0.5, { type: 'triangle', vol: 0.25 });
+      break;
+    case 'gaugeFull':
+      [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, { type: 'triangle', vol: 0.2, delay: i * 0.08 }));
+      break;
+    case 'leak': tone(220, 80, 0.35, { type: 'sawtooth', vol: 0.3 }); break;
+    case 'place': tone(500, 800, 0.1, { type: 'square', vol: 0.08 }); break;
+  }
+}

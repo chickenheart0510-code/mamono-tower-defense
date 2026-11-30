@@ -39,6 +39,7 @@ export class Game {
     this.nextSpawn = 0;
     this.nextId = 1;
     this.kills = 0;
+    this.wasReady = false;
   }
 
   get dmgMult() { return 1 + META.upgrades.dmg.per * (this.meta.dmg || 0); }
@@ -96,7 +97,7 @@ export class Game {
       const p = posAt(0);
       this.enemies.push({
         id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp,
-        dist: 0, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0,
+        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0,
       });
       this.nextSpawn++;
     }
@@ -104,7 +105,7 @@ export class Game {
     for (const e of this.enemies) {
       const def = ENEMIES[e.type];
       const m = this.time < e.slowUntil ? e.slow : 1;
-      e.dist += def.speed * m * dt;
+      e.dist += def.speed * (e.spd || 1) * m * dt;
       e.flash = Math.max(0, e.flash - dt);
       const p = posAt(e.dist);
       e.x = p.x; e.y = p.y;
@@ -143,6 +144,9 @@ export class Game {
 
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.projectiles = this.projectiles.filter(p => !p.done);
+
+    if (this.ultimateReady && !this.wasReady) this.events.push({ type: 'gaugeFull' });
+    this.wasReady = this.ultimateReady;
 
     if (this.lives <= 0) { this.lives = 0; this.state = 'lost'; }
     else if (this.nextSpawn >= sp.length && this.enemies.length === 0) this.state = 'won';

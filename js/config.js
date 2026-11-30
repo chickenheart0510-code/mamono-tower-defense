@@ -18,26 +18,26 @@ export const PADS = [
 
 export const TOWERS = {
   archer: {
-    name: '弓兵の塔', cost: 50, range: 150, cooldown: 0.45, damage: 9,
+    name: '弓兵の塔', cost: 55, range: 150, cooldown: 0.45, damage: 9,
     projSpeed: 520, splash: 0, knock: 0, slow: 0, slowTime: 0, color: '#3fae4f',
     desc: '速いが弱め',
   },
   mage: {
-    name: '魔法の塔', cost: 100, range: 140, cooldown: 1.8, damage: 28,
+    name: '魔法の塔', cost: 115, range: 140, cooldown: 1.8, damage: 24,
     projSpeed: 300, splash: 75, knock: 45, slow: 0, slowTime: 0, color: '#9b4fd8',
     desc: '遅いが範囲攻撃・吹き飛ばし',
   },
   ice: {
-    name: '氷の塔', cost: 80, range: 120, cooldown: 1.0, damage: 3,
+    name: '氷の塔', cost: 90, range: 120, cooldown: 1.0, damage: 3,
     projSpeed: 380, splash: 55, knock: 0, slow: 0.5, slowTime: 2.2, color: '#4fb8e8',
     desc: '敵を遅くする',
   },
 };
 
 export const ENEMIES = {
-  goblin: { name: 'ゴブリン', hp: 22, speed: 60, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f' },
-  wolf:   { name: 'ウルフ',   hp: 16, speed: 105, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a' },
-  orc:    { name: 'オーク',   hp: 140, speed: 40, gold: 10, gauge: 3, leak: 2, size: 16, color: '#a0522d' },
+  goblin: { name: 'ゴブリン', hp: 26, speed: 64, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f' },
+  wolf:   { name: 'ウルフ',   hp: 16, speed: 110, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a' },
+  orc:    { name: 'オーク',   hp: 170, speed: 46, gold: 7, gauge: 3, leak: 2, size: 16, color: '#a0522d' },
   boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true },
 };
 
@@ -45,7 +45,7 @@ export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
 };
 
-export const START = { gold: 130, lives: 20 };
+export const START = { gold: 175, lives: 20 };
 
 // 強さの持ち越し（クリア報酬ポイントで強化）
 export const META = {
@@ -59,9 +59,9 @@ export const META = {
 };
 
 // ステージ1: 約4.5分。waves 10本 + ボス前の大群 + ボス
-// 数を増やして1体を弱くし、後半はHP倍率とオーク比率で難しくする
-export const WAVE = { baseCount: 16, countPerWave: 6, hpPerWave: 0.22, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
-export const HORDE = { t: 245, count: 14, gap: 0.5, hpMult: 2.2 }; // ボス前の強敵団体
+// 数を増やして1体を弱くし、後半はHP(2次曲線)・速さ・オーク比率で難しくする。序盤は緩く、塔の置き方が悪いと後半で抜ける
+export const WAVE = { baseCount: 16, countPerWave: 9, hpPerWave: 0.2, hpQuad: 0.13, speedPerWave: 0.065, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
+export const HORDE = { t: 245, count: 14, gap: 0.5, hpMult: 3.2, speedMult: 1.3 }; // ボス前の強敵団体
 export const BOSS_TIME = 262;
 
 function makeStage1() {
@@ -70,19 +70,30 @@ function makeStage1() {
     const start = 5 + w * 25;
     const count = WAVE.baseCount + w * WAVE.countPerWave;
     const gap = Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep);
-    const hpMult = 1 + w * WAVE.hpPerWave;
+    const speedMult = 1 + w * WAVE.speedPerWave;
+    const hpMult = 1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad;
     for (let i = 0; i < count; i++) {
       let type = 'goblin';
       if (w >= 2 && i % 4 === 3) type = 'wolf';
       if (w >= 3 && i % 6 === 5) type = 'orc';
       if (w >= 6 && i % 3 === 2) type = 'orc';
       if (w >= 8 && i % 2 === 1) type = 'orc';
-      spawns.push({ t: start + i * gap, type, hpMult });
+      spawns.push({ t: start + i * gap, type, hpMult, speedMult });
     }
   }
-  for (let i = 0; i < HORDE.count; i++) spawns.push({ t: HORDE.t + i * HORDE.gap, type: 'orc', hpMult: HORDE.hpMult });
+  for (let i = 0; i < HORDE.count; i++) spawns.push({ t: HORDE.t + i * HORDE.gap, type: 'orc', hpMult: HORDE.hpMult, speedMult: HORDE.speedMult });
   spawns.push({ t: BOSS_TIME, type: 'boss' });
   spawns.sort((a, b) => a.t - b.t);
   return { name: 'ステージ1 はじまりの街道', spawns };
 }
 export const STAGES = [makeStage1()];
+
+// 音（すべてプログラムで合成。ファイルは使わない）
+export const SOUND = {
+  volume: 0.5,          // 全体音量
+  comboWindow: 1.2,     // この秒数以内に倒し続けるとコンボ継続
+  baseFreq: 330,        // コンボ0の撃破音の高さ(Hz)
+  scale: [0, 2, 4, 7, 9], // ペンタトニックで上がっていく（半音単位）
+  maxSteps: 15,         // 上がる段数の上限（約3オクターブ）
+  maxVoices: 14,        // 同時に鳴らす音の上限（大量撃破でも割れない）
+};
