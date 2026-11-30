@@ -6,6 +6,8 @@ import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES } from './config
 const particles = [];
 let flash = 0;
 let shake = 0;
+let combo = 0, comboTime = 0; // まとめて倒したときのコンボ表示
+const COMBO_WINDOW = 0.8, COMBO_MIN = 3;
 
 function drawBackground(ctx) {
   ctx.fillStyle = '#2f5d34';
@@ -77,6 +79,29 @@ function burst(x, y, color, n, speed, life, size = 3) {
   }
 }
 
+// 倒したとき: 破片が回転しながら飛び、光がはじけ、コンボが数えられる
+function killEffect(ev) {
+  const def = ENEMIES[ev.enemy];
+  const big = !!def.boss;
+  burst(ev.x, ev.y, def.color, big ? 70 : 12, 240, 0.55, 4);
+  burst(ev.x, ev.y, '#fff', big ? 30 : 5, 320, 0.25, 3);
+  particles.push({ ring: true, x: ev.x, y: ev.y, r: def.size * (big ? 6 : 2.6), life: 0.28, max: 0.28, color: '#ffe9a8' });
+  const pieces = big ? 14 : 4;
+  for (let i = 0; i < pieces; i++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = 160 + Math.random() * 220;
+    particles.push({ chunk: true, x: ev.x, y: ev.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6,
+      vr: (Math.random() - 0.5) * 24, life: 0.8, max: 0.8, color: def.color, size: def.size * (0.35 + Math.random() * 0.35) });
+  }
+  shake = Math.max(shake, big ? 0.6 : 0.05 + Math.min(0.2, combo * 0.01));
+  if (big) flash = 0.6;
+  combo++; comboTime = COMBO_WINDOW;
+  if (combo >= COMBO_MIN && combo % 2 === 1) {
+    
+    particles.push({ text: `${combo}コンボ!`, x: ev.x, y: ev.y - def.size - 6, vx: 0, vy: -50, life: 0.9, max: 0.9,
+      size: Math.min(44, 16 + combo * 1.2), color: combo >= 20 ? '#ff5a3c' : combo >= 10 ? '#ffd84a' : '#fff' });
+  }
+}
+
 // ゲームロジックのイベントを演出に変換（爽快感の演出はここ）
 export function onEvent(ev) {
   switch (ev.type) {
@@ -88,10 +113,9 @@ export function onEvent(ev) {
       } else burst(ev.x, ev.y, '#fff', 3, 80, 0.2, 2);
       break;
     case 'kill':
-      burst(ev.x, ev.y, ENEMIES[ev.enemy].color, ENEMIES[ev.enemy].boss ? 60 : 10, 220, 0.5, 4);
-      if (ENEMIES[ev.enemy].boss) { flash = 0.6; shake = 0.6; }
+      killEffect(ev);
       break;
-    case 'ultimate': flash = 0.5; shake = 0.5; break;
+    case 'ultimate': flash = 0.7; shake = 0.8; break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
     case 'leak': flash = Math.max(flash, 0.15); break;
     case 'place': burst(ev.x, ev.y, '#fff', 12, 120, 0.4, 3); break;
@@ -101,13 +125,16 @@ export function onEvent(ev) {
 export function updateEffects(dt) {
   for (const p of particles) {
     p.life -= dt;
-    if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
+    else if (p.text) { p.y += p.vy * dt; }
+    else if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+  comboTime -= dt; if (comboTime <= 0) combo = 0;
   flash = Math.max(0, flash - dt); shake = Math.max(0, shake - dt);
 }
 
-export function clearEffects() { particles.length = 0; flash = 0; shake = 0; }
+export function clearEffects() { combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}
 export function render(ctx, game, ui, now) {
@@ -132,6 +159,15 @@ export function render(ctx, game, ui, now) {
     if (p.ring) {
       ctx.strokeStyle = p.color; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 - a * 0.5), 0, Math.PI * 2); ctx.stroke();
+    } else if (p.chunk) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.restore();
+    } else if (p.text) {
+      ctx.font = `bold ${p.size}px sans-serif`; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
     } else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); }
   }
   ctx.globalAlpha = 1;

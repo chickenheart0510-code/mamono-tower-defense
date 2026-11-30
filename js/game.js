@@ -92,9 +92,10 @@ export class Game {
     const sp = this.stage.spawns;
     while (this.nextSpawn < sp.length && sp[this.nextSpawn].t <= this.time) {
       const def = ENEMIES[sp[this.nextSpawn].type];
+      const hp = def.hp * (sp[this.nextSpawn].hpMult || 1);
       const p = posAt(0);
       this.enemies.push({
-        id: this.nextId++, type: sp[this.nextSpawn].type, hp: def.hp, maxHp: def.hp,
+        id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp,
         dist: 0, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0,
       });
       this.nextSpawn++;
