@@ -81,7 +81,10 @@ canvas.addEventListener('pointermove', e => { hoverPad = padAt(e); });
 canvas.addEventListener('pointerleave', () => { hoverPad = -1; });
 canvas.addEventListener('pointerdown', e => {
   hoverPad = padAt(e);
-  if (game && hoverPad >= 0) game.placeTower(hoverPad, selected);
+  if (game && hoverPad >= 0) {
+    if (game.towers.some(t => t.pad === hoverPad)) game.repairTower(hoverPad); // 置いてある塔をクリック＝修理
+    else game.placeTower(hoverPad, selected);
+  }
 });
 
 const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
