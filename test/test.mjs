@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -73,7 +73,7 @@ t('強化で攻撃力・初期ゴールドが上がる', () => {
 });
 
 // 簡易ボット: 全パッドに 弓/魔法/氷 をお金が貯まり次第置く。必殺は溜まり次第使う
-function bot(meta, ultimate = true) {
+function bot(meta, ultimate = true, repair = true) {
   const g = new Game(0, meta);
   const order = ['archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'mage', 'ice'];
   const padOrder = [4, 0, 8, 6, 2, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
@@ -81,6 +81,7 @@ function bot(meta, ultimate = true) {
   for (let i = 0; i < 20000 && g.state === 'playing'; i++) {
     if (k < order.length && g.gold >= TOWERS[order[k]].cost && g.placeTower(padOrder[k], order[k])) k++;
     if (ultimate && g.ultimateReady && g.enemies.length > 8) g.castUltimate();
+    if (repair && i % 10 === 0) for (const tw of g.towers) if (tw.broken || tw.hp < tw.maxHp * 0.5) g.repairTower(tw.pad);
     g.update(0.05);
   }
   return g;
@@ -110,6 +111,46 @@ t('ゲージが満タンになると gaugeFull イベントが1回出る', () =>
   assert.equal(g.events.filter(e => e.type === 'gaugeFull').length, 1);
   g.events.length = 0; g.update(0.1);
   assert.equal(g.events.filter(e => e.type === 'gaugeFull').length, 0);
+});
+
+t('オークは近くの塔を殴り、壊れると撃たなくなる', () => {
+  const g = new Game(); g.placeTower(4, 'archer');
+  const tw = g.towers[0];
+  g.enemies.push({ id: 99, type: 'orc', hp: 1e6, maxHp: 1e6, dist: 0, spd: 1, x: tw.x + 20, y: tw.y, slowUntil: 0, slow: 1, flash: 0 });
+  g.enemies[0].dist = 1; // 位置は update で道上に戻るため、塔のそばに置けるよう PATH 上の点を探す
+  let near = 0; for (let d = 0; d < PATH_LENGTH; d += 5) { const p = posAt(d); if (Math.hypot(p.x - tw.x, p.y - tw.y) < 95) { near = d; break; } }
+  g.enemies[0].dist = near;
+  run(g, 30, 0.05);
+  assert.ok(tw.hp < tw.maxHp, '傷つく');
+});
+t('ゴブリンは塔を殴らない', () => {
+  const g = new Game(); g.placeTower(4, 'archer');
+  assert.equal(ENEMIES.goblin.atk, undefined);
+  g.hurtTower(g.towers[0], 0);
+  assert.equal(g.towers[0].hp, TOWER_HP.hp);
+});
+t('警告→壊れる→お金で修理（減った分だけ・足りないと失敗）', () => {
+  const g = new Game(); g.placeTower(0, 'mage');
+  const tw = g.towers[0]; g.events.length = 0;
+  g.hurtTower(tw, TOWER_HP.hp * (1 - TOWER_HP.warnRatio) + 1);
+  assert.ok(g.events.some(e => e.type === 'towerWarn'));
+  g.hurtTower(tw, 1000);
+  assert.ok(tw.broken && tw.hp === 0);
+  assert.ok(g.events.some(e => e.type === 'towerBreak'));
+  tw.cd = 0; g.update(0.05); assert.equal(g.projectiles.length, 0, '壊れた塔は撃たない');
+  const cost = g.repairCost(0);
+  assert.equal(cost, Math.ceil(TOWERS.mage.cost * TOWER_HP.repairCost));
+  g.gold = cost - 1; assert.equal(g.repairTower(0), false);
+  g.gold = cost; assert.equal(g.repairTower(0), true);
+  assert.ok(!tw.broken && tw.hp === tw.maxHp && g.gold === 0);
+  assert.equal(g.repairTower(0), false, '無傷は修理できない');
+  assert.equal(tw.warned, false);
+});
+t('ステージ1: 修理しないと塔が壊れて厳しくなる', () => {
+  const a = bot({ dmg: 0, gauge: 0, gold: 0 }, true, true), b = bot({ dmg: 0, gauge: 0, gold: 0 }, true, false);
+  console.log('   修理あり', a.state, a.lives, '/ 修理なし', b.state, b.lives, 'broken', b.towers.filter(x => x.broken).length);
+  assert.ok(b.towers.some(x => x.broken), '放置すると壊れる塔が出る');
+  assert.ok(a.lives >= b.lives);
 });
 
 console.log(`\n${n} tests passed`);

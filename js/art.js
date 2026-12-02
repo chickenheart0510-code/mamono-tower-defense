@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES } from './config.js';
+import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES, TOWER_HP } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -29,8 +29,19 @@ function drawPad(ctx, x, y, hover, canBuild) {
   ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
 }
 
-function drawTower(ctx, t) {
+function drawTower(ctx, t, game, now) {
   const def = TOWERS[t.type];
+  if (t.broken) { // 壊れた塔: 灰色の瓦礫。修理費を表示
+    ctx.fillStyle = '#444'; ctx.fillRect(t.x - 14, t.y - 2, 28, 18);
+    ctx.fillStyle = '#777';
+    ctx.beginPath(); ctx.moveTo(t.x - 14, t.y - 2); ctx.lineTo(t.x - 4, t.y - 12); ctx.lineTo(t.x + 2, t.y - 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(t.x + 4, t.y - 2); ctx.lineTo(t.x + 12, t.y - 8); ctx.lineTo(t.x + 14, t.y - 2); ctx.fill();
+    const cost = game.repairCost(t.pad), ok = game.gold >= cost;
+    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(`🔧${cost}G`, t.x, t.y - 20);
+    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(`🔧${cost}G`, t.x, t.y - 20);
+    return;
+  }
   ctx.fillStyle = '#555'; ctx.fillRect(t.x - 14, t.y - 4, 28, 20);
   ctx.fillStyle = def.color;
   ctx.beginPath(); ctx.arc(t.x, t.y - 6, 16, 0, Math.PI * 2); ctx.fill();
@@ -38,6 +49,19 @@ function drawTower(ctx, t) {
   ctx.save(); ctx.translate(t.x, t.y - 6); ctx.rotate(t.angle);
   ctx.fillStyle = '#fff'; ctx.fillRect(4, -2, 14, 4);
   ctx.restore();
+  if (t.hp < t.maxHp) { // 傷んだときだけHPバー
+    const r = t.hp / t.maxHp, low = r <= TOWER_HP.warnRatio;
+    ctx.fillStyle = '#400'; ctx.fillRect(t.x - 16, t.y - 30, 32, 5);
+    ctx.fillStyle = low ? '#f44' : '#ec4'; ctx.fillRect(t.x - 16, t.y - 30, 32 * r, 5);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(t.x - 16, t.y - 30, 32, 5);
+    if (low) { // ひび割れ＋赤い点滅
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(t.x - 8, t.y - 18); ctx.lineTo(t.x - 2, t.y - 8); ctx.lineTo(t.x - 8, t.y - 2); ctx.lineTo(t.x - 2, t.y + 8);
+      ctx.moveTo(t.x + 6, t.y - 16); ctx.lineTo(t.x + 2, t.y - 8); ctx.lineTo(t.x + 8, t.y); ctx.stroke();
+      ctx.fillStyle = `rgba(255,0,0,${0.15 + 0.15 * Math.sin(now * 12)})`;
+      ctx.beginPath(); ctx.arc(t.x, t.y - 6, 17, 0, Math.PI * 2); ctx.fill();
+    }
+  }
 }
 
 function drawRange(ctx, x, y, range) {
@@ -118,6 +142,11 @@ export function onEvent(ev) {
     case 'ultimate': flash = 0.7; shake = 0.8; break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
     case 'leak': flash = Math.max(flash, 0.15); break;
+    case 'towerHit': burst(ev.x, ev.y - 6, '#c9a56a', 4, 120, 0.3, 3); break;
+    case 'towerWarn': particles.push({ ring: true, x: ev.x, y: ev.y, r: 36, life: 0.5, max: 0.5, color: '#ff4040' });
+      particles.push({ text: '⚠', x: ev.x, y: ev.y - 34, vx: 0, vy: -20, life: 1.2, max: 1.2, size: 26, color: '#ff4040' }); break;
+    case 'towerBreak': burst(ev.x, ev.y, '#777', 24, 260, 0.6, 4); shake = Math.max(shake, 0.3); break;
+    case 'repair': burst(ev.x, ev.y, '#8f8', 14, 140, 0.5, 3); particles.push({ ring: true, x: ev.x, y: ev.y, r: 30, life: 0.35, max: 0.35, color: '#8f8' }); break;
     case 'place': burst(ev.x, ev.y, '#fff', 12, 120, 0.4, 3); break;
   }
 }
@@ -150,7 +179,7 @@ export function render(ctx, game, ui, now) {
     const [x, y] = PADS[ui.hoverPad];
     drawRange(ctx, x, y, TOWERS[ui.selected].range);
   }
-  for (const t of game.towers) drawTower(ctx, t);
+  for (const t of game.towers) drawTower(ctx, t, game, now);
   for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, now); }
   for (const p of game.projectiles) drawProjectile(ctx, p);
   for (const p of particles) {

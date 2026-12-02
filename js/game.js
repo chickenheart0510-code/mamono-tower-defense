@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, PADS, TOWERS, ENEMIES, ULTIMATE, START, META, STAGES } from './config.js';
+import { PATH, PADS, TOWERS, ENEMIES, TOWER_HP, ULTIMATE, START, META, STAGES } from './config.js';
 
 const segs = [];
 let total = 0;
@@ -54,9 +54,40 @@ export class Game {
     if (this.gold < def.cost) return false;
     this.gold -= def.cost;
     const [x, y] = PADS[padIndex];
-    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0 });
+    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0, hp: TOWER_HP.hp, maxHp: TOWER_HP.hp, broken: false, warned: false, hitCd: 0 });
     this.events.push({ type: 'place', x, y, tower: type });
     return true;
+  }
+
+  // 修理費。壊れた塔・傷んだ塔は、減った分に比例（無傷なら0）
+  repairCost(padIndex) {
+    const t = this.towers.find(x => x.pad === padIndex);
+    if (!t || t.hp >= t.maxHp) return 0;
+    return Math.max(1, Math.ceil(TOWERS[t.type].cost * TOWER_HP.repairCost * (1 - t.hp / t.maxHp)));
+  }
+
+  repairTower(padIndex) {
+    if (this.state !== 'playing') return false;
+    const t = this.towers.find(x => x.pad === padIndex);
+    const cost = this.repairCost(padIndex);
+    if (!t || cost <= 0 || this.gold < cost) return false;
+    this.gold -= cost;
+    t.hp = t.maxHp; t.broken = false; t.warned = false;
+    this.events.push({ type: 'repair', x: t.x, y: t.y });
+    return true;
+  }
+
+  hurtTower(t, amount) {
+    if (t.broken) return;
+    t.hp -= amount;
+    if (t.hitCd <= 0) { t.hitCd = 0.4; this.events.push({ type: 'towerHit', x: t.x, y: t.y }); }
+    if (t.hp <= 0) {
+      t.hp = 0; t.broken = true;
+      this.events.push({ type: 'towerBreak', x: t.x, y: t.y });
+    } else if (!t.warned && t.hp <= t.maxHp * TOWER_HP.warnRatio) {
+      t.warned = true;
+      this.events.push({ type: 'towerWarn', x: t.x, y: t.y });
+    }
   }
 
   castUltimate() {
@@ -113,11 +144,23 @@ export class Game {
         this.lives -= def.leak;
         e.hp = 0; e.leaked = true;
         this.events.push({ type: 'leak', x: e.x, y: e.y });
+        continue;
+      }
+      if (def.atk) { // 通りがかりに最も近い塔を殴る
+        let near = null, nd = def.atkRange;
+        for (const t of this.towers) {
+          if (t.broken) continue;
+          const d = Math.hypot(t.x - e.x, t.y - e.y);
+          if (d <= nd) { nd = d; near = t; }
+        }
+        if (near) this.hurtTower(near, def.atk * dt);
       }
     }
 
     for (const t of this.towers) {
       const def = TOWERS[t.type];
+      t.hitCd -= dt;
+      if (t.broken) continue;
       t.cd -= dt;
       if (t.cd > 0) continue;
       let best = null;
