@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, MAGE_EVO, META } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -51,7 +51,7 @@ t('魔法の塔は範囲攻撃で複数に当たる', () => {
   const g = new Game(); g.placeTower(0, 'mage');
   const mk = d => ({ id: d, type: 'goblin', hp: 30, maxHp: 30, dist: d, x: 0, y: 0, slowUntil: 0, slow: 1, flash: 0 });
   const a = mk(300), b = mk(310); [a, b].forEach(e => { Object.assign(e, posAt(e.dist)); g.enemies.push(e); });
-  g.impact({ tx: a.x, ty: a.y, target: a }, TOWERS.mage);
+  g.impact({ tx: a.x, ty: a.y, target: a, tower: 'mage' }, TOWERS.mage);
   assert.ok(a.hp < 30 && b.hp < 30);
   assert.ok(a.dist < 300, '吹き飛ばされる');
 });
@@ -187,5 +187,112 @@ t('難しさ別ボット: ふつう=勝つ / むずかしい=ぎりぎり勝つ 
   assert.equal(h.state, 'won'); assert.ok(h.lives <= 15, 'むずかしいは余裕がない');
   assert.equal(o.state, 'lost'); assert.ok(o.maxDist > PATH_LENGTH * 0.99, '鬼は抜けてくる');
 });
+
+// ---- ステージ2・3 と 魔法の塔の進化 ----
+function distTo(path, x, y) {
+  let best = Infinity;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [x1, y1] = path[i], [x2, y2] = path[i + 1];
+    const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+    const u = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / l2));
+    best = Math.min(best, Math.hypot(x - (x1 + u * (x2 - x1)), y - (y1 + u * (y2 - y1))));
+  }
+  return best;
+}
+t('ステージは3つ。道の形が違い、置き場は道から離れ画面内に収まる', () => {
+  assert.equal(STAGE_COUNT, 3);
+  const lens = new Set();
+  STAGE_DEFS.forEach((d, i) => {
+    const g = new Game(i);
+    lens.add(Math.round(g.pathLength));
+    for (const [x, y] of d.pads) {
+      assert.ok(distTo(d.path, x, y) >= PATH_WIDTH / 2 + 22, `${d.name} pad ${x},${y}`);
+      assert.ok(x > 20 && x < 940 && y > 55 && y < 495, `${d.name} 画面外 ${x},${y}`);
+    }
+    assert.deepEqual(g.posAt(0), { x: d.path[0][0], y: d.path[0][1] });
+  });
+  assert.equal(lens.size, 3, '道の長さがステージごとに違う');
+});
+t('ステージごとに出てくる敵の顔ぶれが変わる', () => {
+  const share = (i, type) => { const sp = new Game(i).stage.spawns; return sp.filter(s => s.type === type).length / sp.length; };
+  assert.ok(share(1, 'wolf') > share(0, 'wolf') * 2, 'ステージ2はウルフが多い');
+  assert.ok(share(2, 'orc') > share(0, 'orc') * 1.3, 'ステージ3はオークが多い');
+  for (let i = 0; i < 3; i++) {
+    const g = new Game(i);
+    assert.ok(g.totalTime > 240 && g.totalTime < 300, '約5分');
+    assert.equal(g.stage.spawns.filter(s => s.type === 'boss').length, 1);
+  }
+});
+t('ステージ2・3でも塔を置いて敵がその道を歩く', () => {
+  for (const i of [1, 2]) {
+    const g = new Game(i); assert.equal(g.placeTower(0, 'archer'), true);
+    assert.equal(g.placeTower(g.pads.length, 'archer'), false, '範囲外の置き場は不可');
+    run(g, 30);
+    assert.ok(g.enemies.length > 0 && g.enemies[0].dist > 0);
+    const e = g.enemies[0], p = g.posAt(e.dist);
+    assert.ok(Math.hypot(e.x - p.x, e.y - p.y) < 1e-6);
+  }
+});
+t('魔法の塔の進化: 爆発が広がり、吹き飛ばしが大きくなる', () => {
+  const prev = { r: 0, k: 0, d: 0 };
+  MAGE_EVO.levels.forEach((_, lv) => {
+    const st = new Game(0, { dmg: 0, gauge: 0, gold: 0, mageEvo: lv }).towerStats('mage');
+    if (lv > 0) assert.ok(st.splash > prev.r && st.knock > prev.k && st.damage > prev.d, `Lv${lv}`);
+    Object.assign(prev, { r: st.splash, k: st.knock, d: st.damage });
+  });
+  assert.ok(prev.r >= TOWERS.mage.splash * 1.8 && prev.k >= TOWERS.mage.knock * 3, '最大進化ではっきり違う');
+  assert.equal(new Game(0, { mageEvo: 0 }).towerStats('mage').splash, TOWERS.mage.splash, '未進化は従来どおり');
+});
+t('進化すると同じ爆発で巻き込む敵が増え、遠くまで飛ぶ', () => {
+  const hit = evo => {
+    const g = new Game(0, { dmg: 0, gauge: 0, gold: 0, mageEvo: evo });
+    const c = posAt(400);
+    const es = [0, 1, 2, 3].map(k => ({ id: k, type: 'goblin', hp: 1e6, maxHp: 1e6, dist: 400, x: c.x + k * 40, y: c.y, slowUntil: 0, slow: 1, flash: 0 }));
+    es.forEach(e => g.enemies.push(e));
+    g.impact({ tx: c.x, ty: c.y, target: es[0], tower: 'mage' }, TOWERS.mage);
+    const ev = g.events.find(x => x.type === 'impact');
+    return { n: es.filter(e => e.hp < 1e6).length, back: 400 - es[0].dist, radius: ev.radius, knocks: g.events.filter(x => x.type === 'knock').length };
+  };
+  const a = hit(0), b = hit(3);
+  assert.ok(b.n > a.n, `巻き込み ${a.n}→${b.n}`);
+  assert.ok(b.back > a.back * 3, `吹き飛ばし ${a.back}→${b.back}`);
+  assert.ok(b.radius > a.radius * 1.8);
+  assert.equal(b.knocks, b.n, '飛んだ敵ごとに演出イベントが出る');
+});
+t('爆発の広さ・吹き飛ばし強化は魔法・氷に効く', () => {
+  const base = new Game(0, {}), up = new Game(0, { blast: 5, knock: 5 });
+  assert.ok(up.towerStats('ice').splash > base.towerStats('ice').splash);
+  assert.ok(up.towerStats('mage').knock > base.towerStats('mage').knock);
+  assert.equal(up.towerStats('archer').splash, 0);
+});
+t('古いセーブ(新しい強化の項目なし)でも動く', () => {
+  const g = new Game(1, { dmg: 1, gauge: 0, gold: 0 });
+  assert.equal(g.mageEvo, 0); assert.equal(g.towerStats('mage').splash, TOWERS.mage.splash);
+  assert.ok(META.upgrades.blast && META.upgrades.knock);
+});
+t('ステージ2・3: 育てて遊べばクリアできる (ボット)', () => {
+  const grown = (evo, dmg) => ({ dmg, gauge: 0, gold: 0, mageEvo: evo, blast: 0, knock: 0 });
+  const play = (si, meta, diff) => {
+    const g = new Game(si, meta, diff);
+    const cover = g.pads.map(([x, y], i) => { let c = 0; for (let d = 0; d < g.pathLength; d += 10) { const p = g.posAt(d); if (Math.hypot(p.x - x, p.y - y) < 140) c++; } return [c, i]; }).sort((a, b) => b[0] - a[0]).map(a => a[1]);
+    const types = ['mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer'];
+    let k = 0;
+    for (let i = 0; i < 20000 && g.state === 'playing'; i++) {
+      if (k < cover.length && g.gold >= TOWERS[types[k]].cost && g.placeTower(cover[k], types[k])) k++;
+      if (g.ultimateReady && g.enemies.length > 8) g.castUltimate();
+      if (i % 10 === 0) for (const tw of g.towers) if (tw.broken || tw.hp < tw.maxHp * 0.5) g.repairTower(tw.pad);
+      g.update(0.05);
+    }
+    return g;
+  };
+  for (const [si, meta] of [[1, grown(2, 2)], [2, grown(3, 3)]]) {
+    const g = play(si, meta, 'normal');
+    console.log('   ステージ' + (si + 1), g.state, 'lives', g.lives, 'time', g.time.toFixed(0) + 's');
+    assert.equal(g.state, 'won'); assert.ok(g.time > 240 && g.time < 450);
+  }
+  const weak = play(2, grown(0, 0), 'normal');
+  assert.equal(weak.state, 'lost', '育てていないとステージ3は厳しい');
+});
+
 
 console.log(`\n${n} tests passed`);

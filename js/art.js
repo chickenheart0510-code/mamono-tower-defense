@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES, TOWER_HP, REPAIR } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, MAGE_EVO, ENEMIES, TOWER_HP, REPAIR } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -14,10 +14,10 @@ function drawBackground(ctx) {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 }
 
-function drawPath(ctx) {
+function drawPath(ctx, path) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.beginPath();
-  PATH.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.strokeStyle = '#8b6b3e'; ctx.lineWidth = PATH_WIDTH + 8; ctx.stroke();
   ctx.strokeStyle = '#c9a56a'; ctx.lineWidth = PATH_WIDTH; ctx.stroke();
 }
@@ -66,6 +66,7 @@ function drawTowerBody(ctx, t, game, now) {
   ctx.save(); ctx.translate(t.x, t.y - 6); ctx.rotate(t.angle);
   ctx.fillStyle = '#fff'; ctx.fillRect(4, -2, 14, 4);
   ctx.restore();
+  if (t.type === 'mage' && game.mageEvo > 0) drawMageEvo(ctx, t, game.mageEvo, now);
   if (t.hp < t.maxHp) { // 傷んだときだけHPバー
     const r = t.hp / t.maxHp, low = r <= TOWER_HP.warnRatio;
     ctx.fillStyle = '#400'; ctx.fillRect(t.x - 16, t.y - 30, 32, 5);
@@ -79,6 +80,33 @@ function drawTowerBody(ctx, t, game, now) {
       ctx.beginPath(); ctx.arc(t.x, t.y - 6, 17, 0, Math.PI * 2); ctx.fill();
     }
   }
+}
+
+// 魔法の塔の進化: 段が上がるほど、浮かぶ魔法の玉・オーラ・王冠が増えて、見た目で進化が分かる
+const EVO_COLORS = ['#9b4fd8', '#d86bff', '#ff7ad9', '#ffd84a'];
+function drawMageEvo(ctx, t, evo, now) {
+  const col = EVO_COLORS[evo];
+  const cx = t.x, cy = t.y - 6;
+  ctx.save();
+  ctx.globalAlpha = 0.25 + 0.1 * Math.sin(now * 5);
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(cx, cy, 20 + evo * 4, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < evo; i++) { // 周りを回る魔法の玉
+    const a = now * 2.5 + i * (Math.PI * 2 / evo);
+    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (24 + evo * 2), cy + Math.sin(a) * 9 - 4, 3 + evo * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; // 王冠（とんがり）
+  const spikes = evo + 1;
+  for (let i = 0; i < spikes; i++) {
+    const x = cx - 10 + (20 / Math.max(1, spikes - 1)) * i;
+    ctx.beginPath(); ctx.moveTo(x - 3, cy - 14); ctx.lineTo(x, cy - 24 - evo * 2); ctx.lineTo(x + 3, cy - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★'.repeat(evo), cx, cy + 28);
+  ctx.fillStyle = '#ffd84a'; ctx.fillText('★'.repeat(evo), cx, cy + 28);
+  ctx.restore();
 }
 
 function drawRange(ctx, x, y, range) {
@@ -106,9 +134,10 @@ function drawEnemy(ctx, e, now) {
   if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y + bob, s + 3, 0, Math.PI * 2); ctx.stroke(); }
 }
 
+let mageEvoNow = 0;
 function drawProjectile(ctx, p) {
-  ctx.fillStyle = TOWERS[p.tower].color;
-  const r = p.tower === 'mage' ? 7 : p.tower === 'ice' ? 5 : 3;
+  ctx.fillStyle = p.tower === 'mage' ? EVO_COLORS[mageEvoNow] : TOWERS[p.tower].color;
+  const r = p.tower === 'mage' ? 7 + mageEvoNow * 2.5 : p.tower === 'ice' ? 5 : 3;
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
 }
@@ -148,11 +177,23 @@ export function onEvent(ev) {
   switch (ev.type) {
     case 'impact':
       if (ev.radius) {
-        particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.3, max: 0.3, color: TOWERS[ev.tower].color });
-        burst(ev.x, ev.y, TOWERS[ev.tower].color, 14, 200, 0.4, 4);
-        if (ev.tower === 'mage') shake = Math.max(shake, 0.12);
+        const evo = ev.evo || 0, col = ev.tower === 'mage' ? EVO_COLORS[evo] : TOWERS[ev.tower].color;
+        // 爆発の範囲そのものを光る円で見せる（進化・強化で半径が大きくなるのが一目で分かる）
+        particles.push({ blast: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.35, max: 0.35, color: col });
+        particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.3, max: 0.3, color: col });
+        for (let k = 1; k <= evo; k++) particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius * (1 + k * 0.18), life: 0.3 + k * 0.08, max: 0.3 + k * 0.08, color: '#fff' });
+        burst(ev.x, ev.y, col, 14 + evo * 14, 200 + evo * 90, 0.4 + evo * 0.1, 4 + evo);
+        if (ev.tower === 'mage') { shake = Math.max(shake, 0.12 + evo * 0.14); if (evo >= 2) flash = Math.max(flash, 0.05 + evo * 0.04); }
       } else burst(ev.x, ev.y, '#fff', 3, 80, 0.2, 2);
       break;
+    case 'knock': { // 吹き飛ばされた軌跡: 元の位置から飛んだ先まで光の筋と砂煙
+      if (ev.dist < 8) break;
+      const col = ev.tower === 'mage' ? EVO_COLORS[mageEvoNow] : '#ffd84a';
+      particles.push({ streak: true, x: ev.x, y: ev.y, x2: ev.x2, y2: ev.y2, life: 0.35, max: 0.35, color: col, w: 3 + Math.min(6, ev.dist / 25) });
+      particles.push({ ghost: true, x: ev.x, y: ev.y, life: 0.3, max: 0.3 });
+      burst(ev.x, ev.y, '#d8c8a0', 3, 160, 0.4, 3);
+      break;
+    }
     case 'kill':
       killEffect(ev);
       break;
@@ -173,7 +214,7 @@ export function updateEffects(dt) {
     p.life -= dt;
     if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
-    else if (!p.ring) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    else if (!p.ring && !p.blast && !p.streak && !p.ghost) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
   comboTime -= dt; if (comboTime <= 0) combo = 0;
@@ -187,13 +228,14 @@ export function render(ctx, game, ui, now) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
   drawBackground(ctx);
-  drawPath(ctx);
-  PADS.forEach(([x, y], i) => {
+  mageEvoNow = game.mageEvo;
+  drawPath(ctx, game.stage.path);
+  game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
     drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost);
   });
   if (ui.hoverPad >= 0 && ui.selected) {
-    const [x, y] = PADS[ui.hoverPad];
+    const [x, y] = game.pads[ui.hoverPad];
     drawRange(ctx, x, y, TOWERS[ui.selected].range);
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
@@ -202,7 +244,16 @@ export function render(ctx, game, ui, now) {
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = a;
-    if (p.ring) {
+    if (p.blast) { // 爆発の範囲を示す光る円
+      ctx.fillStyle = p.color; ctx.globalAlpha = a * 0.35;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    } else if (p.streak) {
+      ctx.strokeStyle = p.color; ctx.lineWidth = p.w * a; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+    } else if (p.ghost) { // 吹き飛ばされる前の位置に残る残像
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 12 * (2 - a), 0, Math.PI * 2); ctx.stroke();
+    } else if (p.ring) {
       ctx.strokeStyle = p.color; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 - a * 0.5), 0, Math.PI * 2); ctx.stroke();
     } else if (p.chunk) {
