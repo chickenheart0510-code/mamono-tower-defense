@@ -34,9 +34,9 @@ function showTitle() {
   const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>+${game.rewardPoints()}pt 獲得（残りライフ ${game.lives}）</div>${reach}`
     : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>強さを育ててもう一度！</div>${reach}`
     : '<h1>魔物の大群を吹き飛ばせ</h1><div>' + STAGES[0].name + '</div>';
-  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${rows}<div>むずかしさ:</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div><button id="go">${game ? 'もう一度あそぶ' : 'ステージ1 スタート'}</button>`;
-  $('go').onclick = start;
-  ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; showTitle(); });
+  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${rows}<div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
+  // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
+  ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; start(); });
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => {
     const k = b.dataset.up, cost = (save.meta[k] || 0) + 1;
     if (save.points < cost) return;
