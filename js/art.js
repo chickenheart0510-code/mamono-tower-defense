@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES, TOWER_HP } from './config.js';
+import { WIDTH, HEIGHT, PATH, PATH_WIDTH, PADS, TOWERS, ENEMIES, TOWER_HP, REPAIR } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -29,7 +29,24 @@ function drawPad(ctx, x, y, hover, canBuild) {
   ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
 }
 
+function drawRepairBar(ctx, t, game) {
+  if (t.repairing > 0) { // 修理中: 進み具合のバー
+    const r = 1 - t.repairing / REPAIR.time;
+    ctx.fillStyle = '#123'; ctx.fillRect(t.x - 18, t.y - 36, 36, 6);
+    ctx.fillStyle = '#6cf'; ctx.fillRect(t.x - 18, t.y - 36, 36 * r, 6);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(t.x - 18, t.y - 36, 36, 6);
+    ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🔧', t.x, t.y - 40);
+  } else if (t.hp < t.maxHp && game.isUnderAttack(t)) { // 殴られ中は直せない
+    ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💢', t.x + 18, t.y - 24);
+  }
+}
+
 function drawTower(ctx, t, game, now) {
+  drawTowerBody(ctx, t, game, now);
+  drawRepairBar(ctx, t, game);
+}
+
+function drawTowerBody(ctx, t, game, now) {
   const def = TOWERS[t.type];
   if (t.broken) { // 壊れた塔: 灰色の瓦礫。修理費を表示
     ctx.fillStyle = '#444'; ctx.fillRect(t.x - 14, t.y - 2, 28, 18);
@@ -38,8 +55,8 @@ function drawTower(ctx, t, game, now) {
     ctx.beginPath(); ctx.moveTo(t.x + 4, t.y - 2); ctx.lineTo(t.x + 12, t.y - 8); ctx.lineTo(t.x + 14, t.y - 2); ctx.fill();
     const cost = game.repairCost(t.pad), ok = game.gold >= cost;
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(`🔧${cost}G`, t.x, t.y - 20);
-    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(`🔧${cost}G`, t.x, t.y - 20);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 20);
+    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 20);
     return;
   }
   ctx.fillStyle = '#555'; ctx.fillRect(t.x - 14, t.y - 4, 28, 20);

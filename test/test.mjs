@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -73,8 +73,8 @@ t('強化で攻撃力・初期ゴールドが上がる', () => {
 });
 
 // 簡易ボット: 全パッドに 弓/魔法/氷 をお金が貯まり次第置く。必殺は溜まり次第使う
-function bot(meta, ultimate = true, repair = true) {
-  const g = new Game(0, meta);
+function bot(meta, ultimate = true, repair = true, diff = 'normal') {
+  const g = new Game(0, meta, diff);
   const order = ['archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'mage', 'ice'];
   const padOrder = [4, 0, 8, 6, 2, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
   let k = 0;
@@ -140,9 +140,12 @@ t('警告→壊れる→お金で修理（減った分だけ・足りないと�
   tw.cd = 0; g.update(0.05); assert.equal(g.projectiles.length, 0, '壊れた塔は撃たない');
   const cost = g.repairCost(0);
   assert.equal(cost, Math.ceil(TOWERS.mage.cost * TOWER_HP.repairCost));
+  g.time += 10; // 殴られ直後ではない
   g.gold = cost - 1; assert.equal(g.repairTower(0), false);
   g.gold = cost; assert.equal(g.repairTower(0), true);
-  assert.ok(!tw.broken && tw.hp === tw.maxHp && g.gold === 0);
+  assert.ok(tw.broken && g.gold === 0, '修理は時間がかかる(すぐには直らない)');
+  run(g, REPAIR.time + 0.2);
+  assert.ok(!tw.broken && tw.hp === tw.maxHp);
   assert.equal(g.repairTower(0), false, '無傷は修理できない');
   assert.equal(tw.warned, false);
 });
@@ -151,6 +154,38 @@ t('ステージ1: 修理しないと塔が壊れて厳しくなる', () => {
   console.log('   修理あり', a.state, a.lives, '/ 修理なし', b.state, b.lives, 'broken', b.towers.filter(x => x.broken).length);
   assert.ok(b.towers.some(x => x.broken), '放置すると壊れる塔が出る');
   assert.ok(a.lives >= b.lives);
+});
+
+t('修理中は撃てず、完了で撃てる', () => {
+  const g = new Game(); g.placeTower(4, 'archer'); const tw = g.towers[0];
+  g.hurtTower(tw, 100); g.time += 10; g.gold = 100;
+  assert.equal(g.repairTower(4), true);
+  g.enemies.push({ id: 1, type: 'goblin', hp: 1e6, maxHp: 1e6, dist: 0, spd: 0, x: tw.x + 30, y: tw.y, slowUntil: 0, slow: 1, flash: 0 });
+  g.update(0.05); assert.equal(g.projectiles.length, 0, '修理中は撃たない');
+  assert.ok(tw.repairing > 0);
+  g.time += 0; g.update(REPAIR.time); assert.equal(tw.repairing, 0);
+});
+t('オークに殴られている最中は修理できない', () => {
+  const g = new Game(); g.placeTower(4, 'archer'); const tw = g.towers[0]; g.gold = 100;
+  g.hurtTower(tw, 50); assert.equal(g.repairTower(4), false, '殴られた直後');
+  g.time += REPAIR.hitLock + 0.1; assert.equal(g.repairTower(4), true, '少し経てば可');
+  assert.equal(g.repairTower(4), false, '修理中に二重には始められない');
+});
+t('難しさ: 敵の数が増え、1体は極端に固くならない', () => {
+  const c = k => new Game(0, undefined, k).stage.spawns.length;
+  const n = c('normal'), h = c('hard'), o = c('oni');
+  assert.ok(h > n * 1.4 && o > h * 2, `${n}/${h}/${o}`);
+  for (const k of ['hard', 'oni']) assert.ok(DIFFICULTY[k].hp <= 1.5, '1体を極端に固くしない');
+});
+t('難しさ別ボット: ふつう=勝つ / むずかしい=ぎりぎり勝つ / 鬼=負ける', () => {
+  const m = { dmg: 0, gauge: 0, gold: 0 };
+  for (const k of ['normal', 'hard', 'oni']) {
+    const g = bot(m, true, true, k);
+    console.log('   ', k, g.state, 'lives', g.lives, 'kills', g.kills, '敵の最遠', Math.round(g.maxDist / PATH_LENGTH * 100) + '%');
+  }
+  const h = bot(m, true, true, 'hard'), o = bot(m, true, true, 'oni');
+  assert.equal(h.state, 'won'); assert.ok(h.lives <= 15, 'むずかしいは余裕がない');
+  assert.equal(o.state, 'lost'); assert.ok(o.maxDist > PATH_LENGTH * 0.99, '鬼は抜けてくる');
 });
 
 console.log(`\n${n} tests passed`);

@@ -111,6 +111,7 @@ export function onEvent(ev) {
     case 'towerWarn': [880, 880].forEach((f, i) => tone(f, f, 0.1, { type: 'square', vol: 0.12, delay: i * 0.15 })); break;
     case 'towerBreak': noise(0.4, { vol: 0.5, f0: 1500, f1: 100 }); tone(200, 50, 0.4, { type: 'sawtooth', vol: 0.3 }); break;
     case 'towerHit': if (throttle('thit', 120)) tone(160, 100, 0.06, { type: 'square', vol: 0.05 }); break;
+    case 'repairStart': tone(300, 200, 0.1, { type: 'square', vol: 0.1 }); break;
     case 'repair': [440, 660, 880].forEach((f, i) => tone(f, f, 0.12, { type: 'triangle', vol: 0.15, delay: i * 0.06 })); break;
     case 'place': tone(500, 800, 0.1, { type: 'square', vol: 0.08 }); break;
   }
