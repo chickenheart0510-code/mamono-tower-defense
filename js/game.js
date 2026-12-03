@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, PADS, TOWERS, ENEMIES, TOWER_HP, ULTIMATE, START, META, STAGES } from './config.js';
+import { PATH, PADS, TOWERS, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, START, META, stageFor } from './config.js';
 
 const segs = [];
 let total = 0;
@@ -24,8 +24,10 @@ export function posAt(d) {
 }
 
 export class Game {
-  constructor(stageIndex = 0, meta = { dmg: 0, gauge: 0, gold: 0 }) {
-    this.stage = STAGES[stageIndex];
+  constructor(stageIndex = 0, meta = { dmg: 0, gauge: 0, gold: 0 }, difficulty = 'normal') {
+    this.difficulty = difficulty;
+    this.stage = stageFor(stageIndex, difficulty);
+    this.maxDist = 0; // 敵が道のどこまで来たか（最大の進行距離）
     this.meta = meta;
     this.state = 'playing'; // playing | won | lost
     this.time = 0;
@@ -54,7 +56,7 @@ export class Game {
     if (this.gold < def.cost) return false;
     this.gold -= def.cost;
     const [x, y] = PADS[padIndex];
-    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0, hp: TOWER_HP.hp, maxHp: TOWER_HP.hp, broken: false, warned: false, hitCd: 0 });
+    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0, hp: TOWER_HP.hp, maxHp: TOWER_HP.hp, broken: false, warned: false, hitCd: 0, repairing: 0, lastHit: -99 });
     this.events.push({ type: 'place', x, y, tower: type });
     return true;
   }
@@ -66,20 +68,29 @@ export class Game {
     return Math.max(1, Math.ceil(TOWERS[t.type].cost * TOWER_HP.repairCost * (1 - t.hp / t.maxHp)));
   }
 
+  // 殴られている最中（直前に殴られた）か
+  isUnderAttack(t) { return this.time - t.lastHit < REPAIR.hitLock; }
+  canRepair(padIndex) {
+    const t = this.towers.find(x => x.pad === padIndex);
+    return !!t && t.repairing <= 0 && t.hp < t.maxHp && !this.isUnderAttack(t);
+  }
+
+  // 修理開始。お金は先払い、REPAIR.time 秒かかり、その間その塔は撃てない
   repairTower(padIndex) {
     if (this.state !== 'playing') return false;
     const t = this.towers.find(x => x.pad === padIndex);
     const cost = this.repairCost(padIndex);
-    if (!t || cost <= 0 || this.gold < cost) return false;
+    if (!t || cost <= 0 || this.gold < cost || !this.canRepair(padIndex)) return false;
     this.gold -= cost;
-    t.hp = t.maxHp; t.broken = false; t.warned = false;
-    this.events.push({ type: 'repair', x: t.x, y: t.y });
+    t.repairing = REPAIR.time;
+    this.events.push({ type: 'repairStart', x: t.x, y: t.y });
     return true;
   }
 
   hurtTower(t, amount) {
-    if (t.broken) return;
+    if (t.broken || t.repairing > 0) return;
     t.hp -= amount;
+    if (amount > 0) t.lastHit = this.time;
     if (t.hitCd <= 0) { t.hitCd = 0.4; this.events.push({ type: 'towerHit', x: t.x, y: t.y }); }
     if (t.hp <= 0) {
       t.hp = 0; t.broken = true;
@@ -140,6 +151,7 @@ export class Game {
       e.flash = Math.max(0, e.flash - dt);
       const p = posAt(e.dist);
       e.x = p.x; e.y = p.y;
+      if (e.dist > this.maxDist) this.maxDist = Math.min(e.dist, PATH_LENGTH);
       if (e.dist >= PATH_LENGTH) {
         this.lives -= def.leak;
         e.hp = 0; e.leaked = true;
@@ -149,7 +161,7 @@ export class Game {
       if (def.atk) { // 通りがかりに最も近い塔を殴る
         let near = null, nd = def.atkRange;
         for (const t of this.towers) {
-          if (t.broken) continue;
+          if (t.broken || t.repairing > 0) continue;
           const d = Math.hypot(t.x - e.x, t.y - e.y);
           if (d <= nd) { nd = d; near = t; }
         }
@@ -160,6 +172,14 @@ export class Game {
     for (const t of this.towers) {
       const def = TOWERS[t.type];
       t.hitCd -= dt;
+      if (t.repairing > 0) {
+        t.repairing -= dt;
+        if (t.repairing <= 0) {
+          t.repairing = 0; t.hp = t.maxHp; t.broken = false; t.warned = false;
+          this.events.push({ type: 'repair', x: t.x, y: t.y });
+        }
+        continue;
+      }
       if (t.broken) continue;
       t.cd -= dt;
       if (t.cd > 0) continue;

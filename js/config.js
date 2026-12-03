@@ -48,6 +48,21 @@ export const TOWER_HP = {
   repairCost: 0.2,    // 全回復の修理費 = 建設費 × この値（壊れた塔・傷んだ塔は減った分だけ）
 };
 
+// 修理: 押すと始まり、完了までその塔は撃てない。オークに殴られている最中は始められない
+export const REPAIR = {
+  time: 3,            // 修理にかかる秒数
+  hitLock: 0.8,       // 最後に殴られてからこの秒数は修理できない
+};
+
+// 難しさ。count=敵の数の倍率（中心）、hp=1体の硬さ、speed=足の速さ。出現の間隔は count で詰めるので、時間の長さは変わらない
+export const DIFFICULTY = {
+  normal: { name: 'ふつう',     desc: '標準',                 count: 1,   hp: 1,    speed: 1 },
+  hard:   { name: 'むずかしい', desc: '敵の数と強さが約1.5倍', count: 1.5, hp: 1.36,  speed: 1.05 },
+  oni:    { name: '鬼',         desc: '画面を埋める大群',     count: 4,   hp: 1.3, speed: 1.1 },
+};
+export const DIFFICULTY_ORDER = ['normal', 'hard', 'oni'];
+export const GAP_MIN_ABS = 0.08; // 大群でも出現間隔はこれ以下にしない
+
 export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
 };
@@ -71,14 +86,15 @@ export const WAVE = { baseCount: 16, countPerWave: 9, hpPerWave: 0.2, hpQuad: 0.
 export const HORDE = { t: 245, count: 14, gap: 0.5, hpMult: 3.2, speedMult: 1.3 }; // ボス前の強敵団体
 export const BOSS_TIME = 262;
 
-function makeStage1() {
+function makeStage1(diffKey = 'normal') {
+  const D = DIFFICULTY[diffKey];
   const spawns = [];
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
-    const count = WAVE.baseCount + w * WAVE.countPerWave;
-    const gap = Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep);
-    const speedMult = 1 + w * WAVE.speedPerWave;
-    const hpMult = 1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad;
+    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count);
+    const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
+    const speedMult = (1 + w * WAVE.speedPerWave) * D.speed;
+    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp;
     for (let i = 0; i < count; i++) {
       let type = 'goblin';
       if (w >= 2 && i % 4 === 3) type = 'wolf';
@@ -88,12 +104,14 @@ function makeStage1() {
       spawns.push({ t: start + i * gap, type, hpMult, speedMult });
     }
   }
-  for (let i = 0; i < HORDE.count; i++) spawns.push({ t: HORDE.t + i * HORDE.gap, type: 'orc', hpMult: HORDE.hpMult, speedMult: HORDE.speedMult });
-  spawns.push({ t: BOSS_TIME, type: 'boss' });
+  const hordeCount = Math.round(HORDE.count * D.count);
+  for (let i = 0; i < hordeCount; i++) spawns.push({ t: HORDE.t + i * HORDE.gap / D.count, type: 'orc', hpMult: HORDE.hpMult * D.hp, speedMult: HORDE.speedMult * D.speed });
+  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: D.hp });
   spawns.sort((a, b) => a.t - b.t);
   return { name: 'ステージ1 はじまりの街道', spawns };
 }
 export const STAGES = [makeStage1()];
+export const stageFor = (i, diffKey = 'normal') => (i === 0 ? makeStage1(diffKey) : STAGES[i]);
 
 // 音（すべてプログラムで合成。ファイルは使わない）
 export const SOUND = {

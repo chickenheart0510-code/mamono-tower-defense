@@ -1,6 +1,6 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, PADS, TOWERS, META, STAGES } from './config.js';
-import { Game } from './game.js';
+import { WIDTH, HEIGHT, PADS, TOWERS, META, STAGES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { Game, PATH_LENGTH } from './game.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
 
@@ -12,10 +12,10 @@ let save = { points: 0, meta: { dmg: 0, gauge: 0, gold: 0 }, cleared: 0 };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* 壊れたセーブは無視 */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
-let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false;
+let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal';
 
 function start() {
-  game = new Game(0, save.meta);
+  game = new Game(0, save.meta, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
   paused = false; rewarded = false;
   $('overlay').style.display = 'none';
@@ -30,11 +30,13 @@ function showTitle() {
     const dis = save.points < cost || lv >= META.maxLevel ? 'disabled' : '';
     return `<div class="up">${u.name} Lv${lv} (${u.desc}) <button data-up="${k}" ${dis}>強化 (${cost}pt)</button></div>`;
   }).join('');
-  const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>+${game.rewardPoints()}pt 獲得（残りライフ ${game.lives}）</div>`
-    : game && game.state === 'lost' ? '<h1>ゲームオーバー</h1><div>強さを育ててもう一度！</div>'
+  const reach = game ? `<div>敵の最も進んだ所: 道の${Math.round(game.maxDist / PATH_LENGTH * 100)}%（${DIFFICULTY[game.difficulty].name}）</div>` : '';
+  const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>+${game.rewardPoints()}pt 獲得（残りライフ ${game.lives}）</div>${reach}`
+    : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>強さを育ててもう一度！</div>${reach}`
     : '<h1>魔物の大群を吹き飛ばせ</h1><div>' + STAGES[0].name + '</div>';
-  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${rows}<button id="go">${game ? 'もう一度あそぶ' : 'ステージ1 スタート'}</button>`;
+  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${rows}<div>むずかしさ:</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div><button id="go">${game ? 'もう一度あそぶ' : 'ステージ1 スタート'}</button>`;
   $('go').onclick = start;
+  ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; showTitle(); });
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => {
     const k = b.dataset.up, cost = (save.meta[k] || 0) + 1;
     if (save.points < cost) return;
@@ -121,7 +123,7 @@ function frame(nowMs) {
 }
 
 // テスト・デバッグ用に公開
-window.__td = { get game() { return game; }, start, save };
+window.__td = { get game() { return game; }, start, save, setDifficulty: k => { difficulty = k; } };
 
 showTitle();
 requestAnimationFrame(frame);

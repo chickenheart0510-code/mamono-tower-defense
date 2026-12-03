@@ -32,3 +32,4 @@ button:disabled{opacity:.45;cursor:default}
   .tw{flex:1}#ult{flex:1.2}
   #gaugeBox{height:6px;margin-top:2px}
 }
+#overlay .diffs{display:flex;gap:8px}
