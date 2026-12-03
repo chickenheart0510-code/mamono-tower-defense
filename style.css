@@ -35,3 +35,8 @@ button:disabled{opacity:.45;cursor:default}
   #gaugeBox{height:6px;margin-top:2px}
 }
 #overlay .diffs{display:flex;gap:8px}
+#overlay .stages{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#overlay .ups{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+#overlay .up{justify-content:center}
+#overlay .evo{border:2px solid #d86bff;border-radius:8px;padding:4px 8px;background:rgba(150,60,200,.25)}
+@media (orientation:landscape) and (max-height:520px){#overlay .up small{display:none}#overlay .evo small{display:inline}#overlay .ups{gap:2px 10px}#overlay button{padding:2px 6px}#overlay .diffs small{display:none}}

@@ -76,42 +76,110 @@ export const META = {
     dmg:   { name: 'タワー攻撃力', per: 0.10, desc: '+10% / Lv' },
     gauge: { name: '必殺ゲージ増加', per: 0.15, desc: '+15% / Lv' },
     gold:  { name: '初期ゴールド', per: 20, desc: '+20 / Lv' },
+    blast: { name: '爆発の広さ', per: 0.08, desc: '魔法・氷の爆発 +8% / Lv' },
+    knock: { name: '吹き飛ばし力', per: 0.12, desc: '魔法の塔・必殺 +12% / Lv' },
   },
   maxLevel: 10,
 };
 
-// ステージ1: 約4.5分。waves 10本 + ボス前の大群 + ボス
-// 数を増やして1体を弱くし、後半はHP(2次曲線)・速さ・オーク比率で難しくする。序盤は緩く、塔の置き方が悪いと後半で抜ける
+// 魔法の塔の進化（クリア報酬ポイントで1段ずつ）。爆発の広さ(splash)・吹き飛ばし(knock)・攻撃力(damage)は倍率
+// 進化するほど、爆発が大きく、敵が遠くまで吹き飛ぶ
+export const MAGE_EVO = {
+  costs: [2, 4, 6], // 次の段に進化するためのポイント
+  levels: [
+    { name: '魔法の塔',     splash: 1,    knock: 1,   damage: 1 },
+    { name: '大魔法の塔',   splash: 1.35, knock: 1.9, damage: 1.2 },
+    { name: '爆裂魔法の塔', splash: 1.6, knock: 2.5, damage: 1.35 },
+    { name: '星砕きの塔',   splash: 2,    knock: 3.4, damage: 1.6 },
+  ],
+};
+
+// 各ステージの道・置き場・敵の出方。ステージ1は従来どおり
 export const WAVE = { baseCount: 16, countPerWave: 9, hpPerWave: 0.2, hpQuad: 0.13, speedPerWave: 0.065, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
 export const HORDE = { t: 245, count: 14, gap: 0.5, hpMult: 3.2, speedMult: 1.3 }; // ボス前の強敵団体
 export const BOSS_TIME = 262;
 
-function makeStage1(diffKey = 'normal') {
+// w=ウェーブ番号(0〜9), i=その中の何番目か → 敵の種類
+const mix1 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 2 && i % 4 === 3) type = 'wolf';
+  if (w >= 3 && i % 6 === 5) type = 'orc';
+  if (w >= 6 && i % 3 === 2) type = 'orc';
+  if (w >= 8 && i % 2 === 1) type = 'orc';
+  return type;
+};
+// ステージ2: ウルフの谷。足の速いウルフが大量に走ってくる
+const mix2 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 0 && i % 2 === 1) type = 'wolf';
+  if (w >= 4 && i % 3 === 0) type = 'wolf';
+  if (w >= 4 && i % 8 === 7) type = 'orc';
+  if (w >= 7 && i % 5 === 4) type = 'orc';
+  return type;
+};
+// ステージ3: 魔王城への道。のっしのっしと重いオークの行進
+const mix3 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 1 && i % 5 === 4) type = 'wolf';
+  if (w >= 1 && i % 4 === 3) type = 'orc';
+  if (w >= 4 && i % 2 === 1) type = 'orc';
+  if (w >= 7 && i % 3 !== 0) type = 'orc';
+  return type;
+};
+
+export const STAGE_DEFS = [
+  { name: 'ステージ1 はじまりの街道', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1,
+    horde: { ...HORDE, type: 'orc' }, bossHp: 1 },
+  {
+    name: 'ステージ2 ウルフの谷',
+    path: [
+      [-20, 440], [160, 440], [160, 130], [400, 130], [400, 390], [640, 390],
+      [640, 130], [800, 130], [800, 330], [980, 330],
+    ],
+    pads: [
+      [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
+      [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
+    ],
+    mix: mix2, hpScale: 1.15, countScale: 1.05,
+    horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, bossHp: 0.75,
+  },
+  {
+    name: 'ステージ3 魔王城への道',
+    path: [
+      [-20, 90], [860, 90], [860, 220], [100, 220], [100, 350], [860, 350], [860, 450], [980, 450],
+    ],
+    pads: [
+      [200, 155], [380, 155], [560, 155], [740, 155], [930, 155],
+      [220, 285], [400, 285], [580, 285], [760, 285], [30, 285],
+      [220, 400], [400, 400], [580, 400], [760, 400],
+    ],
+    mix: mix3, hpScale: 1.1, countScale: 0.9,
+    horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, bossHp: 1.1,
+  },
+];
+
+function makeStage(index, diffKey = 'normal') {
+  const def = STAGE_DEFS[index];
   const D = DIFFICULTY[diffKey];
   const spawns = [];
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
-    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count);
+    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count * def.countScale);
     const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
     const speedMult = (1 + w * WAVE.speedPerWave) * D.speed;
-    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp;
-    for (let i = 0; i < count; i++) {
-      let type = 'goblin';
-      if (w >= 2 && i % 4 === 3) type = 'wolf';
-      if (w >= 3 && i % 6 === 5) type = 'orc';
-      if (w >= 6 && i % 3 === 2) type = 'orc';
-      if (w >= 8 && i % 2 === 1) type = 'orc';
-      spawns.push({ t: start + i * gap, type, hpMult, speedMult });
-    }
+    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * def.hpScale;
+    for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, type: def.mix(w, i), hpMult, speedMult });
   }
-  const hordeCount = Math.round(HORDE.count * D.count);
-  for (let i = 0; i < hordeCount; i++) spawns.push({ t: HORDE.t + i * HORDE.gap / D.count, type: 'orc', hpMult: HORDE.hpMult * D.hp, speedMult: HORDE.speedMult * D.speed });
-  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: D.hp });
+  const H = def.horde;
+  const hordeCount = Math.round(H.count * D.count);
+  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / D.count, type: H.type, hpMult: H.hpMult * D.hp * def.hpScale, speedMult: H.speedMult * D.speed });
+  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: D.hp * def.bossHp });
   spawns.sort((a, b) => a.t - b.t);
-  return { name: 'ステージ1 はじまりの街道', spawns };
+  return { name: def.name, path: def.path, pads: def.pads, spawns };
 }
-export const STAGES = [makeStage1()];
-export const stageFor = (i, diffKey = 'normal') => (i === 0 ? makeStage1(diffKey) : STAGES[i]);
+export const STAGE_COUNT = STAGE_DEFS.length;
+export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));
+export const stageFor = (i, diffKey = 'normal') => makeStage(Math.min(Math.max(0, i), STAGE_COUNT - 1), diffKey);
 
 // 音（すべてプログラムで合成。ファイルは使わない）
 export const SOUND = {
