@@ -42,3 +42,10 @@ button:disabled{opacity:.45;cursor:default}
 @media (orientation:landscape) and (max-height:520px){#overlay .up small{display:none}#overlay .evo small{display:inline}#overlay .ups{gap:2px 10px}#overlay button{padding:2px 6px}#overlay .diffs small{display:none}}
 #manaWrap{display:flex;align-items:center;gap:4px}#manaBox{display:inline-block;width:clamp(60px,12vw,140px);height:10px;background:#222;border-radius:5px;overflow:hidden;border:1px solid #6ab8ff}#mana{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4aa8ff,#bff)}
 canvas{touch-action:none}
+
+/* 塔をタップすると出る「強化」「売る」「修理」。指で押しやすい大きさ（高さ56px以上） */
+#tpanel{position:absolute;z-index:5;display:flex;gap:6px;transform:translateX(-50%)}
+#tpanel[hidden]{display:none}
+#tpanel button{min-width:84px;min-height:56px;padding:6px 10px;font-size:clamp(14px,2.2vw,18px);font-weight:bold;line-height:1.2;border-width:3px;background:rgba(20,20,30,.92)}
+#tp-up{border-color:#ffd84a}#tp-sell{border-color:#ff8a8a}#tp-fix{border-color:#8f8}
+#tpanel button small{display:block;font-size:.8em;font-weight:normal}

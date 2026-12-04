@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, STRIKE, META, MAGE_EVO, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, META, MAGE_EVO, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { Game } from './game.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -12,6 +12,7 @@ let save = { points: 0, meta: { dmg: 0, gauge: 0, gold: 0, blast: 0, knock: 0, m
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* 壊れたセーブは無視 */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
+let selPad = -1; // 強化・売却パネルを開いている塔の置き場
 let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal', stageIndex = 0;
 const unlocked = () => Math.min(STAGE_COUNT, (save.cleared || 0) + 1); // 遊べるステージ数
 
@@ -19,7 +20,7 @@ function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
   game = new Game(stageIndex, save.meta, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
-  paused = false; rewarded = false;
+  paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
   $('pause').textContent = '⏸';
 }
@@ -108,9 +109,12 @@ let hold = null;
 canvas.addEventListener('pointerdown', e => {
   hoverPad = padAt(e);
   if (!game || game.state !== 'playing' || paused) return;
+  const wasOpen = selPad >= 0; selPad = -1;
   if (hoverPad >= 0) {
-    if (game.towers.some(t => t.pad === hoverPad)) game.repairTower(hoverPad); // 置いてある塔をクリック＝修理
+    if (game.towers.some(t => t.pad === hoverPad)) selPad = hoverPad; // 置いてある塔をタップ＝強化・売る・修理のパネル
     else game.placeTower(hoverPad, selected);
+  } else if (wasOpen) {
+    return; // パネルを閉じるだけ（雷は撃たない）
   } else {
     hold = { ...canvasPos(e), t0: performance.now(), id: e.pointerId };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -128,6 +132,33 @@ const release = e => {
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 
+// 強化・売る・修理パネル（塔の上、置けなければ下に出す）
+const panel = $('tpanel'), stageEl = $('stage');
+$('tp-up').onclick = () => { if (game && selPad >= 0) game.upgradeTower(selPad); };
+$('tp-sell').onclick = () => { if (game && selPad >= 0) { game.sellTower(selPad); selPad = -1; } };
+$('tp-fix').onclick = () => { if (game && selPad >= 0) game.repairTower(selPad); };
+['pointerdown', 'pointerup'].forEach(n => panel.addEventListener(n, e => e.stopPropagation()));
+function updatePanel() {
+  const t = game && selPad >= 0 ? game.towers.find(x => x.pad === selPad) : null;
+  if (!t || game.state !== 'playing') { selPad = -1; panel.hidden = true; return; }
+  panel.hidden = false;
+  const up = $('tp-up'), fix = $('tp-fix');
+  const max = t.lv >= TOWER_UPGRADE.maxLevel;
+  up.innerHTML = max ? `強化<small>Lv${t.lv} 最大</small>` : `強化 Lv${t.lv}→${t.lv + 1}<small>${game.upgradeCost(selPad)}G</small>`;
+  up.disabled = !game.canUpgrade(selPad);
+  $('tp-sell').innerHTML = `売る<small>+${game.sellValue(selPad)}G</small>`;
+  const cost = game.repairCost(selPad);
+  fix.hidden = cost <= 0;
+  fix.innerHTML = `修理<small>${cost}G</small>`;
+  fix.disabled = !(game.gold >= cost && game.canRepair(selPad));
+  const sx = stageEl.clientWidth / WIDTH, sy = stageEl.clientHeight / HEIGHT;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const x = Math.min(stageEl.clientWidth - pw / 2 - 4, Math.max(pw / 2 + 4, t.x * sx));
+  const above = t.y * sy - 34 * sy - ph - 6;
+  panel.style.left = x + 'px';
+  panel.style.top = (above >= 30 ? above : t.y * sy + 24 * sy + 6) + 'px';
+}
+
 const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
 
 let last = performance.now();
@@ -140,7 +171,8 @@ function frame(nowMs) {
     for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); }
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
-    art.render(ctx, game, { hoverPad, selected, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
+    updatePanel();
+    art.render(ctx, game, { hoverPad, selected, selPad, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
 
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
     $('lives').textContent = `❤ ${game.lives}`;

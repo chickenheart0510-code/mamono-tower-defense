@@ -34,6 +34,19 @@ export const TOWERS = {
   },
 };
 
+// 塔の強化（その場で Lv1→Lv3）。強化費 = 建設費 × costRatio[今のLv-1]、売ると（建設費＋強化費の合計）× sellRatio が戻る
+// 倍率は Lv ごと。splash=爆発の広さ / knock=吹き飛ばし / damage=攻撃力 / range=射程 / rate=撃つ間隔(小さいほど速い) / size=見た目の大きさ
+export const TOWER_UPGRADE = {
+  maxLevel: 3,
+  costRatio: [0.8, 1.2],
+  sellRatio: 0.7,
+  levels: [
+    { splash: 1,    knock: 1,    damage: 1,    range: 1,    rate: 1,    size: 1 },
+    { splash: 1.35, knock: 1.5,  damage: 1.5,  range: 1.1,  rate: 0.9,  size: 1.18 },
+    { splash: 1.8,  knock: 2.2,  damage: 2.4,  range: 1.2,  rate: 0.8,  size: 1.38 },
+  ],
+};
+
 export const ENEMIES = {
   goblin: { name: 'ゴブリン', hp: 26, speed: 64, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f' },
   wolf:   { name: 'ウルフ',   hp: 16, speed: 110, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a' },
@@ -72,10 +85,11 @@ export const ULTIMATE = {
 // 天罰タップ: 何もない地面をタップで雷、長押しして離すと隕石。魔力を使う（時間と撃破で回復）
 // delay=着弾までの遅れ（先読みが要る）、radius=爆発の広さ、knock=吹き飛ばし距離(道に沿って)
 export const STRIKE = {
-  manaMax: 100, manaStart: 100, regenPerSec: 5, killRegen: 0.5, bossKillRegen: 10,
+  // たまに使う切り札: 雷は満タンで2発、隕石は1発。自然回復はゆっくり、ふつうの撃破では回復しない（ボスだけ回復）
+  manaMax: 100, manaStart: 100, regenPerSec: 1.25, killRegen: 0, bossKillRegen: 10,
   holdTime: 0.45,   // この秒数以上押し続けると隕石
-  bolt:   { cost: 14, delay: 0.25, radius: 62,  damage: 55,  bossDamage: 55,  knock: 70 },
-  meteor: { cost: 55, delay: 0.7,  radius: 140, damage: 190, bossDamage: 200, knock: 190 },
+  bolt:   { cost: 40, delay: 0.25, radius: 62,  damage: 55,  bossDamage: 55,  knock: 70 },
+  meteor: { cost: 100, delay: 0.7,  radius: 140, damage: 190, bossDamage: 200, knock: 190 },
 };
 
 export const START = { gold: 175, lives: 20 };
