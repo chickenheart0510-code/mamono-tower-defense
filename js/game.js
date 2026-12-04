@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, META, MAGE_EVO, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, META, MAGE_EVO, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -63,15 +63,16 @@ export class Game {
   get blastMult() { return 1 + META.upgrades.blast.per * (this.meta.blast || 0); }
 
   // 塔の種類ごとの実効値。魔法の塔は進化・強化で爆発と吹き飛ばしが育つ
-  towerStats(type) {
+  towerStats(type, lv = 1) {
     const def = TOWERS[type];
-    let splash = def.splash, knock = def.knock, damage = def.damage;
+    const up = TOWER_UPGRADE.levels[Math.min(Math.max(1, lv), TOWER_UPGRADE.maxLevel) - 1];
+    let splash = def.splash * up.splash, knock = def.knock * up.knock, damage = def.damage * up.damage;
     if (type === 'mage') {
       const evo = MAGE_EVO.levels[this.mageEvo];
       splash *= evo.splash; knock *= evo.knock * this.knockMult; damage *= evo.damage;
     }
     if (def.splash) splash *= this.blastMult;
-    return { splash, knock, damage: damage * this.dmgMult };
+    return { splash, knock, damage: damage * this.dmgMult, range: def.range * up.range, cooldown: def.cooldown * up.rate };
   }
 
   get mageEvo() { return Math.min(this.meta.mageEvo || 0, MAGE_EVO.levels.length - 1); }
@@ -85,8 +86,41 @@ export class Game {
     if (this.gold < def.cost) return false;
     this.gold -= def.cost;
     const [x, y] = this.pads[padIndex];
-    this.towers.push({ type, pad: padIndex, x, y, cd: 0, angle: 0, hp: TOWER_HP.hp, maxHp: TOWER_HP.hp, broken: false, warned: false, hitCd: 0, repairing: 0, lastHit: -99 });
+    this.towers.push({ type, pad: padIndex, x, y, lv: 1, invested: def.cost, cd: 0, angle: 0, hp: TOWER_HP.hp, maxHp: TOWER_HP.hp, broken: false, warned: false, hitCd: 0, repairing: 0, lastHit: -99 });
     this.events.push({ type: 'place', x, y, tower: type });
+    return true;
+  }
+
+  // 塔の強化（Lv3まで）。お金が足りない・最大Lv・壊れている/修理中は不可
+  upgradeCost(padIndex) {
+    const t = this.towers.find(x => x.pad === padIndex);
+    if (!t || t.lv >= TOWER_UPGRADE.maxLevel) return 0;
+    return Math.ceil(TOWERS[t.type].cost * TOWER_UPGRADE.costRatio[t.lv - 1]);
+  }
+  canUpgrade(padIndex) {
+    const t = this.towers.find(x => x.pad === padIndex);
+    return this.state === 'playing' && !!t && t.lv < TOWER_UPGRADE.maxLevel && !t.broken && t.repairing <= 0 && this.gold >= this.upgradeCost(padIndex);
+  }
+  upgradeTower(padIndex) {
+    if (!this.canUpgrade(padIndex)) return false;
+    const t = this.towers.find(x => x.pad === padIndex), cost = this.upgradeCost(padIndex);
+    this.gold -= cost; t.invested += cost; t.lv++;
+    this.events.push({ type: 'upgrade', x: t.x, y: t.y, tower: t.type, lv: t.lv });
+    return true;
+  }
+  // 売ると払ったお金の一部が戻り、その場所に別の塔を置き直せる（壊れていても売れる）
+  sellValue(padIndex) {
+    const t = this.towers.find(x => x.pad === padIndex);
+    return t ? Math.floor(t.invested * TOWER_UPGRADE.sellRatio) : 0;
+  }
+  sellTower(padIndex) {
+    if (this.state !== 'playing') return false;
+    const i = this.towers.findIndex(x => x.pad === padIndex);
+    if (i < 0) return false;
+    const t = this.towers[i], v = this.sellValue(padIndex);
+    this.gold += v; this.towers.splice(i, 1);
+    this.projectiles = this.projectiles.filter(p => p.from !== t);
+    this.events.push({ type: 'sell', x: t.x, y: t.y, value: v });
     return true;
   }
 
@@ -234,7 +268,7 @@ export class Game {
     }
 
     for (const t of this.towers) {
-      const def = TOWERS[t.type];
+      const def = TOWERS[t.type], st = this.towerStats(t.type, t.lv);
       t.hitCd -= dt;
       if (t.repairing > 0) {
         t.repairing -= dt;
@@ -250,14 +284,14 @@ export class Game {
       let best = null;
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
-        if (Math.hypot(e.x - t.x, e.y - t.y) > def.range) continue;
+        if (Math.hypot(e.x - t.x, e.y - t.y) > st.range) continue;
         if (def.slow && this.time < e.slowUntil && best && this.time >= best.slowUntil) continue;
         if (!best || e.dist > best.dist) best = e;
       }
       if (!best) continue;
-      t.cd = def.cooldown;
+      t.cd = st.cooldown;
       t.angle = Math.atan2(best.y - t.y, best.x - t.x);
-      this.projectiles.push({ x: t.x, y: t.y, tx: best.x, ty: best.y, target: best, tower: t.type });
+      this.projectiles.push({ x: t.x, y: t.y, tx: best.x, ty: best.y, target: best, tower: t.type, lv: t.lv, from: t });
       this.events.push({ type: 'shoot', x: t.x, y: t.y, tower: t.type });
     }
 
@@ -280,11 +314,11 @@ export class Game {
   }
 
   impact(p, def) {
-    const st = this.towerStats(p.tower);
+    const st = this.towerStats(p.tower, p.lv);
     const victims = st.splash
       ? this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
       : (p.target.hp > 0 ? [p.target] : []);
-    this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, radius: st.splash, evo: p.tower === 'mage' ? this.mageEvo : 0, count: victims.length });
+    this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, lv: p.lv, radius: st.splash, evo: p.tower === 'mage' ? this.mageEvo : 0, count: victims.length });
     for (const e of victims) {
       if (def.slow) { e.slow = def.slow; e.slowUntil = this.time + def.slowTime; }
       if (st.knock && !ENEMIES[e.type].boss) {

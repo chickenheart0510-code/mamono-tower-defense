@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, MAGE_EVO, ENEMIES, TOWER_HP, REPAIR } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, MAGE_EVO, ENEMIES, TOWER_HP, REPAIR } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -59,13 +59,25 @@ function drawTowerBody(ctx, t, game, now) {
     ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 20);
     return;
   }
-  ctx.fillStyle = '#555'; ctx.fillRect(t.x - 14, t.y - 4, 28, 20);
+  const lv = t.lv || 1, k = TOWER_UPGRADE.levels[lv - 1].size, LVCOL = ['#fff', '#cfe8ff', '#ffd84a'][lv - 1];
+  if (lv >= 2) { // 強化: 足元の光とオーラ。Lvが上がるほど塔が大きく、輝く
+    ctx.save(); ctx.globalAlpha = 0.22 + 0.1 * Math.sin(now * 4);
+    ctx.fillStyle = LVCOL; ctx.beginPath(); ctx.arc(t.x, t.y - 6, 16 * k + 8, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  ctx.fillStyle = lv >= 3 ? '#8a6a20' : '#555'; ctx.fillRect(t.x - 14 * k, t.y - 4, 28 * k, 20 + (k - 1) * 20);
   ctx.fillStyle = def.color;
-  ctx.beginPath(); ctx.arc(t.x, t.y - 6, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(t.x, t.y - 6, 16 * k, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = LVCOL; ctx.lineWidth = 2 + (lv - 1); ctx.stroke();
   ctx.save(); ctx.translate(t.x, t.y - 6); ctx.rotate(t.angle);
-  ctx.fillStyle = '#fff'; ctx.fillRect(4, -2, 14, 4);
+  ctx.fillStyle = '#fff'; ctx.fillRect(4, -2 - (lv - 1), 14 * k, 4 + (lv - 1) * 2);
   ctx.restore();
+  if (lv >= 2) { // Lvの印（右上に ▲ を段数ぶん）
+    ctx.fillStyle = LVCOL; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+    for (let i = 0; i < lv - 1; i++) {
+      const bx = t.x + 14 * k - 2, by = t.y - 20 * k - i * 9;
+      ctx.beginPath(); ctx.moveTo(bx - 5, by + 4); ctx.lineTo(bx, by - 5); ctx.lineTo(bx + 5, by + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
   if (t.type === 'mage' && game.mageEvo > 0) drawMageEvo(ctx, t, game.mageEvo, now);
   if (t.hp < t.maxHp) { // 傷んだときだけHPバー
     const r = t.hp / t.maxHp, low = r <= TOWER_HP.warnRatio;
@@ -137,7 +149,7 @@ function drawEnemy(ctx, e, now) {
 let mageEvoNow = 0;
 function drawProjectile(ctx, p) {
   ctx.fillStyle = p.tower === 'mage' ? EVO_COLORS[mageEvoNow] : TOWERS[p.tower].color;
-  const r = p.tower === 'mage' ? 7 + mageEvoNow * 2.5 : p.tower === 'ice' ? 5 : 3;
+  const r = (p.tower === 'mage' ? 7 + mageEvoNow * 2.5 : p.tower === 'ice' ? 5 : 3) * (1 + ((p.lv || 1) - 1) * 0.35);
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
 }
@@ -177,12 +189,14 @@ export function onEvent(ev) {
   switch (ev.type) {
     case 'impact':
       if (ev.radius) {
-        const evo = ev.evo || 0, col = ev.tower === 'mage' ? EVO_COLORS[evo] : TOWERS[ev.tower].color;
+        const evo = ev.evo || 0, lv = ev.lv || 1, col = ev.tower === 'mage' ? EVO_COLORS[evo] : TOWERS[ev.tower].color;
         // 爆発の範囲そのものを光る円で見せる（進化・強化で半径が大きくなるのが一目で分かる）
         particles.push({ blast: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.35, max: 0.35, color: col });
         particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius, life: 0.3, max: 0.3, color: col });
         for (let k = 1; k <= evo; k++) particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius * (1 + k * 0.18), life: 0.3 + k * 0.08, max: 0.3 + k * 0.08, color: '#fff' });
-        burst(ev.x, ev.y, col, 14 + evo * 14, 200 + evo * 90, 0.4 + evo * 0.1, 4 + evo);
+        for (let k = 1; k < lv; k++) particles.push({ ring: true, x: ev.x, y: ev.y, r: ev.radius * (1 + k * 0.25), life: 0.35 + k * 0.1, max: 0.35 + k * 0.1, color: '#ffd84a' });
+        burst(ev.x, ev.y, col, 14 + evo * 14 + (lv - 1) * 18, 200 + evo * 90 + (lv - 1) * 60, 0.4 + evo * 0.1, 4 + evo + (lv - 1));
+        if (lv > 1) shake = Math.max(shake, 0.06 * lv);
         if (ev.tower === 'mage') { shake = Math.max(shake, 0.12 + evo * 0.14); if (evo >= 2) flash = Math.max(flash, 0.05 + evo * 0.04); }
       } else burst(ev.x, ev.y, '#fff', 3, 80, 0.2, 2);
       break;
@@ -229,6 +243,15 @@ export function onEvent(ev) {
       particles.push({ text: '⚠', x: ev.x, y: ev.y - 34, vx: 0, vy: -20, life: 1.2, max: 1.2, size: 26, color: '#ff4040' }); break;
     case 'towerBreak': burst(ev.x, ev.y, '#777', 24, 260, 0.6, 4); shake = Math.max(shake, 0.3); break;
     case 'repair': burst(ev.x, ev.y, '#8f8', 14, 140, 0.5, 3); particles.push({ ring: true, x: ev.x, y: ev.y, r: 30, life: 0.35, max: 0.35, color: '#8f8' }); break;
+    case 'upgrade': // 強化: 光の柱と輪、「Lv◯!」
+      particles.push({ ring: true, x: ev.x, y: ev.y, r: 44, life: 0.45, max: 0.45, color: '#ffd84a' });
+      particles.push({ ring: true, x: ev.x, y: ev.y, r: 70, life: 0.6, max: 0.6, color: '#fff' });
+      burst(ev.x, ev.y - 6, '#ffd84a', 24 + ev.lv * 10, 260, 0.6, 4);
+      particles.push({ text: `Lv${ev.lv}!`, x: ev.x, y: ev.y - 44, vx: 0, vy: -40, life: 1, max: 1, size: 22 + ev.lv * 4, color: '#ffd84a' });
+      shake = Math.max(shake, 0.15); break;
+    case 'sell':
+      burst(ev.x, ev.y, '#ffd84a', 14, 180, 0.5, 4);
+      particles.push({ text: `+${ev.value}G`, x: ev.x, y: ev.y - 20, vx: 0, vy: -45, life: 0.9, max: 0.9, size: 20, color: '#ffe36a' }); break;
     case 'place': burst(ev.x, ev.y, '#fff', 12, 120, 0.4, 3); break;
   }
 }
@@ -261,6 +284,11 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   if (ui.hoverPad >= 0 && ui.selected) {
     const [x, y] = game.pads[ui.hoverPad];
     drawRange(ctx, x, y, TOWERS[ui.selected].range);
+  }
+  const st = ui.selPad >= 0 ? game.towers.find(x => x.pad === ui.selPad) : null;
+  if (st) { // 選んでいる塔の射程と選択の輪
+    drawRange(ctx, st.x, st.y, game.towerStats(st.type, st.lv).range);
+    ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(st.x, st.y - 6, 30, 0, Math.PI * 2); ctx.stroke();
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
   for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, now); }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, MAGE_EVO, META, STRIKE } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, MAGE_EVO, META, STRIKE, TOWER_UPGRADE } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -335,5 +335,43 @@ t('ステージ2・3: 育てて遊べばクリアできる (ボット)', () => {
   assert.equal(weak.state, 'lost', '育てていないとステージ3は厳しい');
 });
 
+
+t('雷は切り札: 満タンで雷2発・隕石1発、撃破では回復しない', () => {
+  assert.equal(Math.floor(STRIKE.manaMax / STRIKE.bolt.cost), 2);
+  assert.equal(Math.floor(STRIKE.manaMax / STRIKE.meteor.cost), 1);
+  assert.equal(STRIKE.killRegen, 0);
+});
+t('塔の強化: Lv3まで、お金が要り、射程・爆発・攻撃が育つ', () => {
+  const g = new Game(); g.gold = 1000;
+  g.placeTower(0, 'mage');
+  const c1 = g.upgradeCost(0), c2 = (g.upgradeTower(0), g.upgradeCost(0));
+  assert.equal(c1, Math.ceil(TOWERS.mage.cost * TOWER_UPGRADE.costRatio[0]));
+  assert.equal(g.towers[0].lv, 2); assert.ok(c2 > c1);
+  assert.equal(g.upgradeTower(0), true); assert.equal(g.towers[0].lv, 3);
+  assert.equal(g.upgradeTower(0), false, 'Lv3が上限'); assert.equal(g.upgradeCost(0), 0);
+  const a = g.towerStats('mage', 1), b = g.towerStats('mage', 3);
+  assert.ok(b.splash > a.splash * 1.5 && b.knock > a.knock && b.damage > a.damage && b.range > a.range && b.cooldown < a.cooldown);
+  const g2 = new Game(); g2.gold = 0; g2.placeTower(0, 'archer'); g2.gold = 1; assert.equal(g2.upgradeTower(0), false, '金不足');
+});
+t('強化した塔の爆発は広い（impactイベントに半径とLv）', () => {
+  const g = new Game(); g.gold = 1000; g.placeTower(0, 'mage');
+  const radius = lv => { const t = g.towers[0]; g.events.length = 0; g.impact({ tx: 0, ty: 0, tower: 'mage', lv, target: { hp: 0 } }, TOWERS.mage); return g.events.find(e => e.type === 'impact'); };
+  const e1 = radius(1), e3 = radius(3);
+  assert.ok(e3.radius > e1.radius * 1.5 && e3.lv === 3);
+});
+t('塔を売る: 払った分の一部が戻り、同じ場所に置き直せる', () => {
+  const g = new Game(); g.gold = 1000; g.placeTower(0, 'mage'); g.upgradeTower(0);
+  const invested = TOWERS.mage.cost + g.towers[0].invested - TOWERS.mage.cost;
+  const before = g.gold, v = g.sellValue(0);
+  assert.equal(v, Math.floor(invested * TOWER_UPGRADE.sellRatio));
+  assert.equal(g.sellTower(0), true); assert.equal(g.gold, before + v); assert.equal(g.towers.length, 0);
+  assert.equal(g.placeTower(0, 'ice'), true);
+  assert.equal(g.sellTower(5), false);
+});
+t('壊れた塔は強化できないが売れる', () => {
+  const g = new Game(); g.gold = 1000; g.placeTower(0, 'archer');
+  g.hurtTower(g.towers[0], 1e6);
+  assert.equal(g.upgradeTower(0), false); assert.equal(g.sellTower(0), true);
+});
 
 console.log(`\n${n} tests passed`);
