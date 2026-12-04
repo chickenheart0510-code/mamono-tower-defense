@@ -99,6 +99,11 @@ export function onEvent(ev) {
     case 'shoot':
       if (ev.tower === 'archer' && throttle('arrow', 60)) tone(900, 500, 0.05, { type: 'square', vol: 0.03 });
       break;
+    case 'strikeWarn': tone(ev.kind === 'meteor' ? 200 : 900, ev.kind === 'meteor' ? 90 : 500, ev.delay, { type: 'sine', vol: 0.12 }); break;
+    case 'strike':
+      if (ev.kind === 'meteor') { noise(0.9, { vol: 0.7, f0: 3500, f1: 60 }); tone(80, 28, 0.9, { type: 'sawtooth', vol: 0.5 }); }
+      else { noise(0.35, { vol: 0.6, f0: 6000, f1: 200 }); tone(1400, 120, 0.25, { type: 'sawtooth', vol: 0.25 }); tone(110, 40, 0.3, { type: 'sine', vol: 0.4 }); }
+      break;
     case 'ultimate':
       noise(1.0, { vol: 0.7, f0: 4000, f1: 60 });
       tone(90, 30, 1.0, { type: 'sawtooth', vol: 0.5 });

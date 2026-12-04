@@ -188,8 +188,8 @@ export function onEvent(ev) {
       break;
     case 'knock': { // 吹き飛ばされた軌跡: 元の位置から飛んだ先まで光の筋と砂煙
       if (ev.dist < 8) break;
-      const col = ev.tower === 'mage' ? EVO_COLORS[mageEvoNow] : '#ffd84a';
-      particles.push({ streak: true, x: ev.x, y: ev.y, x2: ev.x2, y2: ev.y2, life: 0.35, max: 0.35, color: col, w: 3 + Math.min(6, ev.dist / 25) });
+      const col = ev.tower === 'mage' ? EVO_COLORS[mageEvoNow] : ev.tower === 'strike' ? '#bff' : '#ffd84a';
+      particles.push({ streak: true, x: ev.x, y: ev.y, x2: ev.x2, y2: ev.y2, life: ev.tower === 'strike' ? 0.5 : 0.35, max: ev.tower === 'strike' ? 0.5 : 0.35, color: col, w: (ev.tower === 'strike' ? 5 : 3) + Math.min(6, ev.dist / 25) });
       particles.push({ ghost: true, x: ev.x, y: ev.y, life: 0.3, max: 0.3 });
       burst(ev.x, ev.y, '#d8c8a0', 3, 160, 0.4, 3);
       break;
@@ -197,6 +197,30 @@ export function onEvent(ev) {
     case 'kill':
       killEffect(ev);
       break;
+    case 'strikeWarn': { // 着弾地点の予告: 縮む赤い輪。隕石は空から落ちてくる火の玉も見える
+      const meteor = ev.kind === 'meteor';
+      particles.push({ warn: true, x: ev.x, y: ev.y, r: ev.radius, life: ev.delay, max: ev.delay, color: meteor ? '#ff6a2a' : '#8fd8ff' });
+      if (meteor) particles.push({ fall: true, x: ev.x, y: ev.y, r: 26, life: ev.delay, max: ev.delay });
+      break;
+    }
+    case 'strike': { // 雷・隕石の着弾。敵が吹き飛ぶのが見えるよう、光・輪・衝撃を盛る
+      const meteor = ev.kind === 'meteor', col = meteor ? '#ff8a3a' : '#9fe8ff', R = ev.radius;
+      if (!meteor) {
+        const pts = [[ev.x, ev.y]]; let bx = ev.x, by = ev.y;
+        while (by > -20) { by -= 24 + Math.random() * 26; bx += (Math.random() - 0.5) * 46; pts.push([bx, by]); }
+        particles.push({ bolt: true, pts, life: 0.35, max: 0.35 });
+      }
+      particles.push({ blast: true, x: ev.x, y: ev.y, r: R, life: 0.45, max: 0.45, color: col });
+      particles.push({ ring: true, x: ev.x, y: ev.y, r: R, life: 0.4, max: 0.4, color: '#fff' });
+      particles.push({ ring: true, x: ev.x, y: ev.y, r: R * 1.5, life: 0.55, max: 0.55, color: col });
+      if (meteor) particles.push({ ring: true, x: ev.x, y: ev.y, r: R * 2.1, life: 0.7, max: 0.7, color: '#ffd84a' });
+      burst(ev.x, ev.y, col, meteor ? 90 : 36, meteor ? 520 : 380, 0.7, meteor ? 6 : 4);
+      burst(ev.x, ev.y, '#fff', meteor ? 40 : 14, 460, 0.3, 3);
+      shake = Math.max(shake, meteor ? 0.9 : 0.35);
+      flash = Math.max(flash, meteor ? 0.55 : 0.22);
+      if (ev.count > 0) particles.push({ text: `${ev.count}体!`, x: ev.x, y: ev.y - R - 6, vx: 0, vy: -55, life: 0.9, max: 0.9, size: Math.min(46, 20 + ev.count * 2), color: meteor ? '#ffb347' : '#bff' });
+      break;
+    }
     case 'ultimate': flash = 0.7; shake = 0.8; break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
     case 'leak': flash = Math.max(flash, 0.15); break;
@@ -214,7 +238,7 @@ export function updateEffects(dt) {
     p.life -= dt;
     if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
-    else if (!p.ring && !p.blast && !p.streak && !p.ghost) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    else if (!p.ring && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
   comboTime -= dt; if (comboTime <= 0) combo = 0;
@@ -224,7 +248,7 @@ export function updateEffects(dt) {
 export function clearEffects() { combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}
-export function render(ctx, game, ui, now) {
+export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
   drawBackground(ctx);
@@ -244,7 +268,23 @@ export function render(ctx, game, ui, now) {
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = a;
-    if (p.blast) { // 爆発の範囲を示す光る円
+    if (p.warn) { // 着弾予告の輪（だんだん縮んで着弾）
+      ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.55 + 0.45 * a), 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.18; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    } else if (p.fall) { // 隕石: 右上の空から落ちてくる火の玉
+      const k = 1 - a, fx = p.x + 260 * a, fy = p.y - 420 * a;
+      ctx.strokeStyle = '#ff9a3a'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.moveTo(fx + 70, fy - 110); ctx.lineTo(fx, fy); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#ffdf7a'; ctx.beginPath(); ctx.arc(fx, fy, p.r * (0.5 + k * 0.5), 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff5a1a'; ctx.beginPath(); ctx.arc(fx, fy, p.r * (0.3 + k * 0.3), 0, Math.PI * 2); ctx.fill();
+    } else if (p.bolt) { // 雷: 空から地面へのぎざぎざの稲妻
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      for (const [w, c] of [[16, '#6ab8ff'], [6, '#fff']]) {
+        ctx.strokeStyle = c; ctx.lineWidth = w * a; ctx.globalAlpha = a;
+        ctx.beginPath(); p.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+      }
+    } else if (p.blast) { // 爆発の範囲を示す光る円
       ctx.fillStyle = p.color; ctx.globalAlpha = a * 0.35;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     } else if (p.streak) {
@@ -268,6 +308,12 @@ export function render(ctx, game, ui, now) {
     } else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); }
   }
   ctx.globalAlpha = 1;
+  if (ui.charge) { // 長押しで隕石を溜めている輪
+    const c = ui.charge, r = 140 * game.blastMult, ok = c.k >= 1;
+    ctx.strokeStyle = ok ? '#ff8a3a' : '#bff'; ctx.lineWidth = ok ? 5 : 3;
+    ctx.setLineDash(ok ? [] : [8, 6]);
+    ctx.beginPath(); ctx.arc(c.x, c.y, 20 + (r - 20) * Math.min(1, c.k), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
   ctx.restore();
   if (flash > 0) { ctx.fillStyle = `rgba(255,240,180,${Math.min(0.8, flash)})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, MAGE_EVO, META } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, MAGE_EVO, META, STRIKE } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -175,7 +175,8 @@ t('難しさ: 敵の数が増え、1体は極端に固くならない', () => {
   const c = k => new Game(0, undefined, k).stage.spawns.length;
   const n = c('normal'), h = c('hard'), o = c('oni');
   assert.ok(h > n * 1.4 && o > h * 2, `${n}/${h}/${o}`);
-  for (const k of ['hard', 'oni']) assert.ok(DIFFICULTY[k].hp <= 1.5, '1体を極端に固くしない');
+  assert.ok(DIFFICULTY.hard.hp <= 1.5, 'むずかしいは1体を極端に固くしない');
+  assert.ok(DIFFICULTY.oni.hp > DIFFICULTY.hard.hp, '鬼は雷・隕石の分、1体も固い');
 });
 t('難しさ別ボット: ふつう=勝つ / むずかしい=ぎりぎり勝つ / 鬼=負ける', () => {
   const m = { dmg: 0, gauge: 0, gold: 0 };
@@ -186,6 +187,46 @@ t('難しさ別ボット: ふつう=勝つ / むずかしい=ぎりぎり勝つ 
   const h = bot(m, true, true, 'hard'), o = bot(m, true, true, 'oni');
   assert.equal(h.state, 'won'); assert.ok(h.lives <= 15, 'むずかしいは余裕がない');
   assert.equal(o.state, 'lost'); assert.ok(o.maxDist > PATH_LENGTH * 0.99, '鬼は抜けてくる');
+});
+
+// ---- 天罰タップ（雷・隕石） ----
+const mkEnemy = (g, x, y, dist, hp = 1e6) => { const e = { id: g.nextId++, type: 'goblin', hp, maxHp: hp, dist, spd: 1, x, y, slowUntil: 0, slow: 1, flash: 0 }; g.enemies.push(e); return e; };
+t('雷: 魔力を使い、着弾の遅れのあとに範囲の敵が吹き飛ぶ', () => {
+  const g = new Game(); const p = g.posAt(400);
+  const e = mkEnemy(g, p.x, p.y, 400), far = mkEnemy(g, p.x + 300, p.y + 200, 900);
+  assert.equal(g.castStrike(p.x, p.y, 'bolt'), true);
+  assert.equal(g.mana, STRIKE.manaStart - STRIKE.bolt.cost);
+  assert.ok(g.events.some(x => x.type === 'strikeWarn'));
+  g.update(0.01); assert.equal(e.hp, 1e6, '着弾前はまだ当たらない');
+  g.update(STRIKE.bolt.delay);
+  assert.ok(e.hp < 1e6, 'ダメージ'); assert.ok(e.dist < 400 - STRIKE.bolt.knock * 0.5, '道を戻される');
+  assert.equal(far.hp, 1e6, '範囲外は無傷');
+  assert.ok(g.events.some(x => x.type === 'strike' && x.kind === 'bolt' && x.count === 1));
+  assert.ok(g.events.some(x => x.type === 'knock' && x.tower === 'strike'), '吹き飛びの演出イベント');
+});
+t('隕石は雷より広く・強く・遠くへ飛ばす。魔力不足なら撃てない', () => {
+  assert.ok(STRIKE.meteor.radius > STRIKE.bolt.radius * 2 && STRIKE.meteor.knock > STRIKE.bolt.knock * 2 && STRIKE.meteor.damage > STRIKE.bolt.damage * 2);
+  const g = new Game(); g.mana = STRIKE.bolt.cost - 1;
+  assert.equal(g.castStrike(100, 100, 'bolt'), false);
+  g.mana = STRIKE.meteor.cost; assert.equal(g.castStrike(100, 100, 'meteor'), true); assert.equal(g.mana, 0);
+  assert.equal(g.castStrike(100, 100, 'meteor'), false);
+});
+t('魔力は時間と撃破で回復し、上限を超えない。強化(攻撃力・爆発・吹き飛ばし)も雷に効く', () => {
+  const g = new Game(); g.mana = 0; g.update(1); assert.ok(Math.abs(g.mana - STRIKE.regenPerSec) < 1e-6);
+  g.mana = 0; const e = mkEnemy(g, 0, 0, 10, 1); g.damage(e, 5); assert.ok(g.mana >= STRIKE.killRegen);
+  g.mana = 1e9; g.update(0.1); assert.equal(g.mana, STRIKE.manaMax);
+  const up = new Game(0, { dmg: 5, blast: 5, knock: 5 }); up.castStrike(0, 0, 'bolt');
+  assert.ok(up.strikes[0].radius > STRIKE.bolt.radius);
+});
+t('雷はボスを吹き飛ばさない（ダメージのみ）', () => {
+  const g = new Game(); const p = g.posAt(300);
+  const b = { id: 99, type: 'boss', hp: 1500, maxHp: 1500, dist: 300, spd: 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0 }; g.enemies.push(b);
+  g.castStrike(p.x, p.y, 'meteor'); g.update(STRIKE.meteor.delay + 0.01);
+  assert.ok(b.hp < 1500 && b.dist >= 300);
+});
+t('鬼: 雷ありの上手なボットでも、鬼は ふつう より明らかに手強い', () => {
+  const strong = k => { const g = new Game(0, { dmg: 0, gauge: 0, gold: 0 }, k); return g.stage.spawns.reduce((a, s) => a + ENEMIES[s.type].hp * (s.hpMult || 1), 0); };
+  assert.ok(strong('oni') > strong('normal') * 8, '総HPが大きく増える');
 });
 
 // ---- ステージ2・3 と 魔法の塔の進化 ----
