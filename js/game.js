@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, START, META, MAGE_EVO, stageFor } from './config.js';
+import { PATH, TOWERS, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, META, MAGE_EVO, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -52,6 +52,9 @@ export class Game {
     this.nextId = 1;
     this.kills = 0;
     this.wasReady = false;
+    this.mana = STRIKE.manaStart;
+    this.strikes = []; // 着弾待ちの雷・隕石
+    this.leaked = 0;   // ゴールまで抜けた敵の数
   }
 
   get dmgMult() { return 1 + META.upgrades.dmg.per * (this.meta.dmg || 0); }
@@ -127,6 +130,34 @@ export class Game {
     }
   }
 
+  // 天罰タップ。kind='bolt'|'meteor'。魔力が足りなければ撃てない。着弾は delay 秒後（その時いる敵が対象）
+  castStrike(x, y, kind = 'bolt') {
+    const def = STRIKE[kind];
+    if (this.state !== 'playing' || !def || this.mana < def.cost) return false;
+    this.mana -= def.cost;
+    const radius = def.radius * this.blastMult;
+    this.strikes.push({ kind, x, y, radius, t: def.delay });
+    this.events.push({ type: 'strikeWarn', kind, x, y, radius, delay: def.delay });
+    return true;
+  }
+
+  resolveStrike(s) {
+    const def = STRIKE[s.kind];
+    const victims = this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + ENEMIES[e.type].size);
+    this.events.push({ type: 'strike', kind: s.kind, x: s.x, y: s.y, radius: s.radius, count: victims.length });
+    const kb = def.knock * this.knockMult;
+    for (const e of victims) {
+      const boss = !!ENEMIES[e.type].boss;
+      if (!boss) {
+        const to = Math.max(0, e.dist - kb);
+        const q = this.posAt(to);
+        this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: 'strike' });
+        e.dist = to;
+      }
+      this.damage(e, (boss ? def.bossDamage : def.damage) * this.dmgMult);
+    }
+  }
+
   castUltimate() {
     if (this.state !== 'playing' || !this.ultimateReady) return false;
     this.gauge = 0;
@@ -152,6 +183,7 @@ export class Game {
       this.gold += def.gold;
       this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge * this.gaugeMult);
       this.kills++;
+      this.mana = Math.min(STRIKE.manaMax, this.mana + (def.boss ? STRIKE.bossKillRegen : STRIKE.killRegen));
       this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type });
     }
   }
@@ -159,6 +191,9 @@ export class Game {
   update(dt) {
     if (this.state !== 'playing') return;
     this.time += dt;
+    this.mana = Math.min(STRIKE.manaMax, this.mana + STRIKE.regenPerSec * dt);
+    for (const s of this.strikes) { s.t -= dt; if (s.t <= 0) { s.done = true; this.resolveStrike(s); } }
+    this.strikes = this.strikes.filter(s => !s.done);
     this.gauge = Math.min(ULTIMATE.max, this.gauge + ULTIMATE.passivePerSec * this.gaugeMult * dt);
 
     const sp = this.stage.spawns;
@@ -183,7 +218,7 @@ export class Game {
       if (e.dist > this.maxDist) this.maxDist = Math.min(e.dist, this.pathLength);
       if (e.dist >= this.pathLength) {
         this.lives -= def.leak;
-        e.hp = 0; e.leaked = true;
+        e.hp = 0; e.leaked = true; this.leaked++;
         this.events.push({ type: 'leak', x: e.x, y: e.y });
         continue;
       }

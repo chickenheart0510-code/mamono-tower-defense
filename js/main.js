@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, META, MAGE_EVO, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, STRIKE, META, MAGE_EVO, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { Game } from './game.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -99,13 +99,34 @@ function padAt(ev) {
 }
 canvas.addEventListener('pointermove', e => { hoverPad = padAt(e); });
 canvas.addEventListener('pointerleave', () => { hoverPad = -1; });
+const canvasPos = ev => {
+  const r = canvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * WIDTH / r.width, y: (ev.clientY - r.top) * HEIGHT / r.height };
+};
+// 何もない地面: タップ=雷、長押しして離す=隕石（指1本）
+let hold = null;
 canvas.addEventListener('pointerdown', e => {
   hoverPad = padAt(e);
-  if (game && hoverPad >= 0) {
+  if (!game || game.state !== 'playing' || paused) return;
+  if (hoverPad >= 0) {
     if (game.towers.some(t => t.pad === hoverPad)) game.repairTower(hoverPad); // 置いてある塔をクリック＝修理
     else game.placeTower(hoverPad, selected);
+  } else {
+    hold = { ...canvasPos(e), t0: performance.now(), id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   }
 });
+canvas.addEventListener('pointermove', e => { if (hold && hold.id === e.pointerId) Object.assign(hold, canvasPos(e)); });
+const release = e => {
+  if (!hold || hold.id !== e.pointerId) return;
+  const h = hold; hold = null;
+  if (!game || e.type === 'pointercancel') return;
+  const long = (performance.now() - h.t0) / 1000 >= STRIKE.holdTime;
+  if (long) { if (!game.castStrike(h.x, h.y, 'meteor')) game.castStrike(h.x, h.y, 'bolt'); }
+  else game.castStrike(h.x, h.y, 'bolt');
+};
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
 
 const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
 
@@ -119,12 +140,13 @@ function frame(nowMs) {
     for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); }
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
-    art.render(ctx, game, { hoverPad, selected }, nowMs / 1000);
+    art.render(ctx, game, { hoverPad, selected, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
 
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
     $('lives').textContent = `❤ ${game.lives}`;
     const t = Math.max(0, Math.ceil(game.totalTime - game.time));
     $('timer').textContent = `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('mana').style.width = (game.mana / STRIKE.manaMax * 100) + '%';
     $('gauge').style.width = (game.gauge / 100 * 100) + '%';
     $('ult').classList.toggle('ready', game.ultimateReady);
     document.querySelectorAll('.tw').forEach(b => {

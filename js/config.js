@@ -58,13 +58,24 @@ export const REPAIR = {
 export const DIFFICULTY = {
   normal: { name: 'ふつう',     desc: '標準',                 count: 1,   hp: 1,    speed: 1 },
   hard:   { name: 'むずかしい', desc: '敵の数と強さが約1.5倍', count: 1.5, hp: 1.36,  speed: 1.05 },
-  oni:    { name: '鬼',         desc: '画面を埋める大群',     count: 4,   hp: 1.3, speed: 1.1 },
+  oni:    { name: '鬼',         desc: '大群が超高速で押し寄せ、抜けてくる',     count: 5,   hp: 3,   speed: 1.35, bossHp: 1.3, hordeHp: 1.3, hordeCount: 3 },
 };
 export const DIFFICULTY_ORDER = ['normal', 'hard', 'oni'];
+// 鬼だけ、最後のウェーブ(w=9)を特に強くする。うまく遊んでも数体は抜けてくる山場にする
+export const ONI_FINAL = { wave: 9, count: 1.4, hp: 1.8, speed: 1.1 };
 export const GAP_MIN_ABS = 0.08; // 大群でも出現間隔はこれ以下にしない
 
 export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
+};
+
+// 天罰タップ: 何もない地面をタップで雷、長押しして離すと隕石。魔力を使う（時間と撃破で回復）
+// delay=着弾までの遅れ（先読みが要る）、radius=爆発の広さ、knock=吹き飛ばし距離(道に沿って)
+export const STRIKE = {
+  manaMax: 100, manaStart: 100, regenPerSec: 5, killRegen: 0.5, bossKillRegen: 10,
+  holdTime: 0.45,   // この秒数以上押し続けると隕石
+  bolt:   { cost: 14, delay: 0.25, radius: 62,  damage: 55,  bossDamage: 55,  knock: 70 },
+  meteor: { cost: 55, delay: 0.7,  radius: 140, damage: 190, bossDamage: 200, knock: 190 },
 };
 
 export const START = { gold: 175, lives: 20 };
@@ -128,7 +139,7 @@ const mix3 = (w, i) => {
 };
 
 export const STAGE_DEFS = [
-  { name: 'ステージ1 はじまりの街道', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1,
+  { name: 'ステージ1 はじまりの街道', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
     horde: { ...HORDE, type: 'orc' }, bossHp: 1 },
   {
     name: 'ステージ2 ウルフの谷',
@@ -140,7 +151,7 @@ export const STAGE_DEFS = [
       [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
       [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
     ],
-    mix: mix2, hpScale: 1.15, countScale: 1.05,
+    mix: mix2, hpScale: 1.15, countScale: 1.05, oniHp: 0.6,
     horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, bossHp: 0.75,
   },
   {
@@ -153,27 +164,30 @@ export const STAGE_DEFS = [
       [220, 285], [400, 285], [580, 285], [760, 285], [30, 285],
       [220, 400], [400, 400], [580, 400], [760, 400],
     ],
-    mix: mix3, hpScale: 1.1, countScale: 0.9,
+    mix: mix3, hpScale: 1.1, countScale: 0.9, oniHp: 2.2,
     horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, bossHp: 1.1,
   },
 ];
 
 function makeStage(index, diffKey = 'normal') {
   const def = STAGE_DEFS[index];
-  const D = DIFFICULTY[diffKey];
+  const D = { ...DIFFICULTY[diffKey] };
+  if (diffKey === 'oni' && def.oniHp) D.hp *= def.oniHp; // 鬼はステージごとにさらに硬さを調整（ボスは別枠）
   const spawns = [];
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
-    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count * def.countScale);
+    const F = diffKey === 'oni' && w === ONI_FINAL.wave ? ONI_FINAL : { count: 1, hp: 1, speed: 1 };
+    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count * def.countScale * F.count);
     const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
-    const speedMult = (1 + w * WAVE.speedPerWave) * D.speed;
-    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * def.hpScale;
+    const speedMult = (1 + w * WAVE.speedPerWave) * D.speed * F.speed;
+    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * def.hpScale * F.hp;
     for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, type: def.mix(w, i), hpMult, speedMult });
   }
   const H = def.horde;
-  const hordeCount = Math.round(H.count * D.count);
-  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / D.count, type: H.type, hpMult: H.hpMult * D.hp * def.hpScale, speedMult: H.speedMult * D.speed });
-  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: D.hp * def.bossHp });
+  const hc = D.hordeCount || D.count;
+  const hordeCount = Math.round(H.count * hc);
+  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / hc, type: H.type, hpMult: H.hpMult * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed });
+  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: (D.bossHp || D.hp) * def.bossHp });
   spawns.sort((a, b) => a.t - b.t);
   return { name: def.name, path: def.path, pads: def.pads, spawns };
 }

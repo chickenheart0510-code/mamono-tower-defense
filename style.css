@@ -40,3 +40,5 @@ button:disabled{opacity:.45;cursor:default}
 #overlay .up{justify-content:center}
 #overlay .evo{border:2px solid #d86bff;border-radius:8px;padding:4px 8px;background:rgba(150,60,200,.25)}
 @media (orientation:landscape) and (max-height:520px){#overlay .up small{display:none}#overlay .evo small{display:inline}#overlay .ups{gap:2px 10px}#overlay button{padding:2px 6px}#overlay .diffs small{display:none}}
+#manaWrap{display:flex;align-items:center;gap:4px}#manaBox{display:inline-block;width:clamp(60px,12vw,140px);height:10px;background:#222;border-radius:5px;overflow:hidden;border:1px solid #6ab8ff}#mana{display:block;height:100%;width:100%;background:linear-gradient(90deg,#4aa8ff,#bff)}
+canvas{touch-action:none}
