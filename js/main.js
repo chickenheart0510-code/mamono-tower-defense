@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, META, MAGE_EVO, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { Game } from './game.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
 const SAVE_KEY = 'mamono-td-save-v1';
 
-let save = { points: 0, meta: { dmg: 0, gauge: 0, gold: 0, blast: 0, knock: 0, mageEvo: 0 }, cleared: 0 };
+let save = { cleared: 0 }; // 持ち越すのは「どのステージまで遊べるか」だけ。強さは毎回同じところから始まる
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* 壊れたセーブは無視 */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
@@ -18,7 +18,7 @@ const unlocked = () => Math.min(STAGE_COUNT, (save.cleared || 0) + 1); // 遊べ
 
 function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
-  game = new Game(stageIndex, save.meta, difficulty);
+  game = new Game(stageIndex, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
@@ -28,40 +28,18 @@ function start() {
 function showTitle() {
   const ov = $('overlay');
   ov.style.display = 'flex';
-  const rows = Object.entries(META.upgrades).map(([k, u]) => {
-    const lv = save.meta[k] || 0, cost = lv + 1;
-    const dis = save.points < cost || lv >= META.maxLevel ? 'disabled' : '';
-    return `<div class="up">${u.name} Lv${lv} <small>(${u.desc})</small> <button data-up="${k}" ${dis}>強化 (${cost}pt)</button></div>`;
-  }).join('');
-  // 魔法の塔の進化（1段ずつ）
-  const evo = Math.min(save.meta.mageEvo || 0, MAGE_EVO.levels.length - 1);
-  const nextEvo = MAGE_EVO.levels[evo + 1], evoCost = MAGE_EVO.costs[evo];
-  const evoRow = `<div class="up evo">🔮 ${MAGE_EVO.levels[evo].name} ${'★'.repeat(evo)}${nextEvo
-    ? ` → <b>${nextEvo.name}</b> <small>(爆発${Math.round(nextEvo.splash * 100)}% / 吹き飛ばし${Math.round(nextEvo.knock * 100)}%)</small> <button data-evo="1" ${save.points < evoCost ? 'disabled' : ''}>進化 (${evoCost}pt)</button>`
-    : ' <small>(最大まで進化！)</small>'}</div>`;
   const reach = game ? `<div>敵の最も進んだ所: 道の${Math.round(game.maxDist / game.pathLength * 100)}%（${DIFFICULTY[game.difficulty].name}）</div>` : '';
-  const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>+${game.rewardPoints()}pt 獲得（残りライフ ${game.lives}）</div>${reach}`
-    : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>強さを育ててもう一度！</div>${reach}`
+  const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>残りライフ ${game.lives}</div>${reach}`
+    : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>塔を強化しながらもう一度！</div>${reach}`
     : '<h1>魔物の大群を吹き飛ばせ</h1>';
   const stages = STAGES.map((st, i) => {
     const ok = i < unlocked();
     return `<button data-stage="${i}" class="${i === stageIndex ? 'sel' : ''}" ${ok ? '' : 'disabled'}>${ok ? st.name : '🔒 ???'}</button>`;
   }).join('');
-  ov.innerHTML = `${result}<div>強化ポイント: ${save.points}pt</div>${evoRow}<div class="ups">${rows}</div><div class="stages">${stages}</div><div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
+  ov.innerHTML = `${result}<div class="stages">${stages}</div><div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
   // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
   ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; start(); });
   ov.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => { stageIndex = +b.dataset.stage; showTitle(); });
-  ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => {
-    const k = b.dataset.up, cost = (save.meta[k] || 0) + 1;
-    if (save.points < cost) return;
-    save.points -= cost; save.meta[k] = (save.meta[k] || 0) + 1;
-    persist(); showTitle();
-  });
-  ov.querySelectorAll('[data-evo]').forEach(b => b.onclick = () => {
-    if (!nextEvo || save.points < evoCost) return;
-    save.points -= evoCost; save.meta.mageEvo = evo + 1;
-    persist(); showTitle();
-  });
 }
 
 // タワー選択ボタン
@@ -188,7 +166,7 @@ function frame(nowMs) {
     if (game.state !== 'playing' && !rewarded) {
       rewarded = true;
       if (game.state === 'won') {
-        save.points += game.rewardPoints(); save.cleared = Math.max(save.cleared || 0, game.stageIndex + 1);
+        save.cleared = Math.max(save.cleared || 0, game.stageIndex + 1);
         stageIndex = Math.min(game.stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
         persist();
       }

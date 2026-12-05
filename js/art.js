@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, MAGE_EVO, ENEMIES, TOWER_HP, REPAIR } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -78,7 +78,7 @@ function drawTowerBody(ctx, t, game, now) {
       ctx.beginPath(); ctx.moveTo(bx - 5, by + 4); ctx.lineTo(bx, by - 5); ctx.lineTo(bx + 5, by + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
   }
-  if (t.type === 'mage' && game.mageEvo > 0) drawMageEvo(ctx, t, game.mageEvo, now);
+  if (t.type === 'mage' && game.mageLook(lv) > 0) drawMageEvo(ctx, t, game.mageLook(lv), now);
   if (t.hp < t.maxHp) { // 傷んだときだけHPバー
     const r = t.hp / t.maxHp, low = r <= TOWER_HP.warnRatio;
     ctx.fillStyle = '#400'; ctx.fillRect(t.x - 16, t.y - 30, 32, 5);
@@ -146,10 +146,9 @@ function drawEnemy(ctx, e, now) {
   if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y + bob, s + 3, 0, Math.PI * 2); ctx.stroke(); }
 }
 
-let mageEvoNow = 0;
 function drawProjectile(ctx, p) {
-  ctx.fillStyle = p.tower === 'mage' ? EVO_COLORS[mageEvoNow] : TOWERS[p.tower].color;
-  const r = (p.tower === 'mage' ? 7 + mageEvoNow * 2.5 : p.tower === 'ice' ? 5 : 3) * (1 + ((p.lv || 1) - 1) * 0.35);
+  ctx.fillStyle = p.tower === 'mage' ? EVO_COLORS[p.evo || 0] : TOWERS[p.tower].color;
+  const r = (p.tower === 'mage' ? 7 + (p.evo || 0) * 2.5 : p.tower === 'ice' ? 5 : 3) * (1 + ((p.lv || 1) - 1) * 0.35);
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
 }
@@ -202,7 +201,7 @@ export function onEvent(ev) {
       break;
     case 'knock': { // 吹き飛ばされた軌跡: 元の位置から飛んだ先まで光の筋と砂煙
       if (ev.dist < 8) break;
-      const col = ev.tower === 'mage' ? EVO_COLORS[mageEvoNow] : ev.tower === 'strike' ? '#bff' : '#ffd84a';
+      const col = ev.tower === 'mage' ? EVO_COLORS[ev.evo || 0] : ev.tower === 'strike' ? '#bff' : '#ffd84a';
       particles.push({ streak: true, x: ev.x, y: ev.y, x2: ev.x2, y2: ev.y2, life: ev.tower === 'strike' ? 0.5 : 0.35, max: ev.tower === 'strike' ? 0.5 : 0.35, color: col, w: (ev.tower === 'strike' ? 5 : 3) + Math.min(6, ev.dist / 25) });
       particles.push({ ghost: true, x: ev.x, y: ev.y, life: 0.3, max: 0.3 });
       burst(ev.x, ev.y, '#d8c8a0', 3, 160, 0.4, 3);
@@ -275,7 +274,6 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
   drawBackground(ctx);
-  mageEvoNow = game.mageEvo;
   drawPath(ctx, game.stage.path);
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
