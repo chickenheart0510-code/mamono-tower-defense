@@ -49,3 +49,8 @@ canvas{touch-action:none}
 #tpanel button{min-width:84px;min-height:56px;padding:6px 10px;font-size:clamp(14px,2.2vw,18px);font-weight:bold;line-height:1.2;border-width:3px;background:rgba(20,20,30,.92)}
 #tp-up{border-color:#ffd84a}#tp-sell{border-color:#ff8a8a}#tp-fix{border-color:#8f8}
 #tpanel button small{display:block;font-size:.8em;font-weight:normal}
+
+/* ウェーブ休憩中に出る「次の波を呼ぶ」 */
+#callwave{position:absolute;z-index:4;top:12%;left:50%;transform:translateX(-50%);min-height:52px;padding:8px 18px;font-size:clamp(14px,2.4vw,20px);font-weight:bold;border-color:#ffd84a;background:rgba(60,40,0,.92);animation:p .6s infinite alternate}
+#callwave[hidden]{display:none}
+#callwave small{display:block;font-weight:normal;font-size:.8em}

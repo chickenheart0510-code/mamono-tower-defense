@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { Game } from './game.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -48,6 +48,7 @@ document.querySelectorAll('.tw').forEach(b => {
   b.innerHTML = `${d.name}<br>${d.cost}G<br><small>${d.desc}</small>`;
   b.onclick = () => { selected = b.dataset.t; };
 });
+$('callwave').onclick = () => game && game.callNextWave();
 $('ult').onclick = () => game && game.castUltimate();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent = '×' + speed; };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
@@ -154,8 +155,12 @@ function frame(nowMs) {
 
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
     $('lives').textContent = `❤ ${game.lives}`;
-    const t = Math.max(0, Math.ceil(game.totalTime - game.time));
-    $('timer').textContent = `⏱ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    const shown = Math.min(game.wave + 1, game.waveCount);
+    const next = !game.waveStarted ? `開始まで ${Math.max(0, Math.ceil(-game.waveT))}秒` : game.resting ? `次の波まで ${Math.ceil(game.restLeft)}秒` : '戦闘中';
+    $('timer').textContent = `WAVE ${game.resting ? Math.min(game.wave + 2, game.waveCount) : shown} / ${game.waveCount}　${next}`;
+    const cw = $('callwave');
+    cw.hidden = !(game.resting && game.state === 'playing');
+    if (!cw.hidden) cw.innerHTML = `次の波を呼ぶ<small>+${Math.floor(game.restLeft * WAVES.bonusPerSec)}G</small>`;
     $('mana').style.width = (game.mana / STRIKE.manaMax * 100) + '%';
     $('gauge').style.width = (game.gauge / 100 * 100) + '%';
     $('ult').classList.toggle('ready', game.ultimateReady);
