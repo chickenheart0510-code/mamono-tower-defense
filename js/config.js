@@ -78,11 +78,12 @@ export const REPAIR = {
 export const DIFFICULTY = {
   normal: { name: 'ふつう',     desc: '標準',                 count: 1,   hp: 1,    speed: 1, gold: 1, startGold: 0 },
   hard:   { name: 'むずかしい', desc: '敵の数と強さが約1.5倍', count: 1.5, hp: 1.36,  speed: 1.05, gold: 1, startGold: 0 },
-  oni:    { name: '鬼',         desc: '大群が超高速で押し寄せ、抜けてくる',     count: 2.5, hp: 2.2, ramp: 0.3, hpRamp: 0.1,   speed: 1.35, bossHp: 1.3, hordeHp: 1.3, hordeCount: 3, gold: 1.5, startGold: 100 },
+  oni:    { name: '鬼',         desc: '大群が超高速で押し寄せ、抜けてくる',     count: 1.3, hp: 1.37, ramp: 0.06, hpRamp: 0.02,   speed: 1.15, bossHp: 1.2, hordeHp: 1.2, hordeCount: 1.8, gold: 1.5, startGold: 100, atk: 0.6 },
 };
+// atk=オーク・魔王が塔を殴る強さの倍率（省略=1）
 export const DIFFICULTY_ORDER = ['normal', 'hard', 'oni'];
 // 鬼だけ、最後のウェーブ(w=9)を特に強くする。うまく遊んでも数体は抜けてくる山場にする
-export const ONI_FINAL = { wave: 9, count: 1.8, hp: 2.6, speed: 1.15 };
+export const ONI_FINAL = { wave: 9, count: 0.87, hp: 1.12, speed: 1.0 };
 export const GAP_MIN_ABS = 0.08; // 大群でも出現間隔はこれ以下にしない
 
 // 吹き飛ばしの手詰まり防止: 続けて飛ばされるほど飛距離が 1/(1+per×疲れ) に縮む。疲れは1発で+1、毎秒 recover ずつ回復
@@ -101,6 +102,10 @@ export const STRIKE = {
   bolt:   { cost: 40, delay: 0.25, radius: 62,  damage: 55,  bossDamage: 55,  knock: 70 },
   meteor: { cost: 100, delay: 0.7,  radius: 140, damage: 190, bossDamage: 200, knock: 190 },
 };
+
+// ウェーブ制: 敵の群れ(ウェーブ)が全滅するか抜けたら休憩。休憩中は修理・強化の時間。
+// rest=休憩の秒数、spawnScale=1つの波の出現時間の縮め率（波ごとに休むので詰めて1ステージを約5〜6分に）、firstDelay=最初の群れまでの秒数、bonusPerSec=「次の波を呼ぶ」で残り1秒あたりもらえるお金、restManaMult=休憩中の魔力回復の倍率
+export const WAVES = { rest: 6, spawnScale: 0.5, firstDelay: 4, bonusPerSec: 3, restManaMult: 2 };
 
 export const START = { gold: 175, lives: 20 };
 
@@ -150,7 +155,7 @@ export const STAGE_DEFS = [
       [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
       [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
     ],
-    mix: mix2, hpScale: 0.85, countScale: 0.85, oniHp: 0.6,
+    mix: mix2, hpScale: 0.85, countScale: 0.85, oniHp: 0.8,
     horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, bossHp: 0.75,
   },
   {
@@ -163,7 +168,7 @@ export const STAGE_DEFS = [
       [220, 285], [400, 285], [580, 285], [760, 285], [30, 285],
       [220, 400], [400, 400], [580, 400], [760, 400],
     ],
-    mix: mix3, hpScale: 0.95, countScale: 0.85, oniHp: 1.3,
+    mix: mix3, hpScale: 0.95, countScale: 0.85, oniHp: 1.1,
     horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, bossHp: 1.1,
   },
 ];
@@ -181,15 +186,15 @@ function makeStage(index, diffKey = 'normal') {
     const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
     const speedMult = (1 + w * WAVE.speedPerWave) * D.speed * F.speed;
     const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * (1 + (D.hpRamp || 0) * w) * def.hpScale * F.hp;
-    for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, type: def.mix(w, i), hpMult, speedMult });
+    for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, wave: w, rt: i * gap * WAVES.spawnScale, type: def.mix(w, i), hpMult, speedMult });
   }
   const H = def.horde;
   const hc = D.hordeCount || D.count;
   const hordeCount = Math.round(H.count * hc);
-  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / hc, type: H.type, hpMult: H.hpMult * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed });
-  spawns.push({ t: BOSS_TIME, type: 'boss', hpMult: (D.bossHp || D.hp) * def.bossHp });
-  spawns.sort((a, b) => a.t - b.t);
-  return { name: def.name, path: def.path, pads: def.pads, spawns };
+  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / hc, wave: 10, rt: i * H.gap / hc * WAVES.spawnScale, type: H.type, hpMult: H.hpMult * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed });
+  spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', hpMult: (D.bossHp || D.hp) * def.bossHp });
+  spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
+  return { name: def.name, path: def.path, pads: def.pads, spawns, waveCount: 12 };
 }
 export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));

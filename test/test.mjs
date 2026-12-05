@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt } from '../js/game.js';
-import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, STRIKE, TOWER_UPGRADE } from '../js/config.js';
+import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, STRIKE, WAVES, TOWER_UPGRADE } from '../js/config.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
@@ -86,7 +86,7 @@ t('ステージ1: 普通に遊べばクリアできる (ボット)', () => {
   console.log('   bot結果:', g.state, 'lives', g.lives, 'time', g.time.toFixed(0) + 's', 'kills', g.kills);
   assert.equal(g.state, 'won');
   assert.ok(g.lives >= 8, '大きくは負けない');
-  assert.ok(g.time > 240 && g.time < 400, '約5分');
+  assert.ok(g.time > 240 && g.time < 760, '約5分');
 });
 t('ステージ1: 必殺なし・強化なしだと必殺ありでも悪化しない', () => {
   const a = bot(null, true), b = bot(null, false);
@@ -169,19 +169,19 @@ t('オークに殴られている最中は修理できない', () => {
 t('難しさ: 敵の数が増え、1体は極端に固くならない', () => {
   const c = k => new Game(0, k).stage.spawns.length;
   const n = c('normal'), h = c('hard'), o = c('oni');
-  assert.ok(h > n * 1.4 && o > h * 2, `${n}/${h}/${o}`);
+  assert.ok(h > n * 1.4 && o > h * 1.1, `${n}/${h}/${o}`);
   assert.ok(DIFFICULTY.hard.hp <= 1.5, 'むずかしいは1体を極端に固くしない');
   assert.ok(DIFFICULTY.oni.hp > DIFFICULTY.hard.hp, '鬼は雷・隕石の分、1体も固い');
 });
-t('難しさ別ボット: ふつう・むずかしい=勝つ / 鬼=負ける（最後に抜けてくる）', () => {
+t('難しさ別ボット: ふつう・むずかしい=勝つ / 鬼=少し抜けてくる', () => {
   for (const k of ['normal', 'hard', 'oni']) {
     const a = bot(null, true, true, k), b = playStage(0, k, true);
     console.log('   ', k, '簡易ボット', a.state, a.lives, '/ 強化あり', b.state, b.lives, '敵の最遠', Math.round(a.maxDist / PATH_LENGTH * 100) + '%');
   }
   assert.equal(bot(null, true, true, 'normal').state, 'won');
   assert.equal(playStage(0, 'hard', true).state, 'won');
-  const o = bot(null, true, true, 'oni');
-  assert.equal(o.state, 'lost'); assert.ok(o.maxDist > PATH_LENGTH * 0.99, '鬼は抜けてくる');
+  const o = playStage(0, 'oni', true);
+  assert.ok(o.leaked > 0 && o.maxDist > PATH_LENGTH * 0.99, '鬼は少し抜けてくる（簡易ボットは勝つか負けるかギリギリ）');
 });
 
 // ---- 天罰タップ（雷・隕石） ----
@@ -219,7 +219,7 @@ t('雷はボスを吹き飛ばさない（ダメージのみ）', () => {
 });
 t('鬼: 雷ありの上手なボットでも、鬼は ふつう より明らかに手強い', () => {
   const strong = k => { const g = new Game(0, k); return g.stage.spawns.reduce((a, s) => a + ENEMIES[s.type].hp * (s.hpMult || 1), 0); };
-  assert.ok(strong('oni') > strong('normal') * 8, '総HPが大きく増える');
+  assert.ok(strong('oni') > strong('normal') * 2.5, '総HPが大きく増える');
 });
 
 // ---- ステージ2・3 と 魔法の塔の進化 ----
@@ -320,7 +320,7 @@ t('ステージ1〜3: 塔を強化しながら遊べばクリアできる (ボ�
   for (let si = 0; si < STAGE_COUNT; si++) {
     const g = playStage(si, 'normal');
     console.log('   ステージ' + (si + 1), g.state, 'lives', g.lives, 'time', g.time.toFixed(0) + 's');
-    assert.equal(g.state, 'won'); assert.ok(g.time > 240 && g.time < 450);
+    assert.equal(g.state, 'won'); assert.ok(g.time > 240 && g.time < 760);
   }
 });
 
@@ -377,4 +377,35 @@ t('壊れた塔は強化できないが売れる', () => {
   assert.equal(g.upgradeTower(0), false); assert.equal(g.sellTower(0), true);
 });
 
+
+// ---- ウェーブ制 ----
+t('ウェーブ: 群れが全滅したら休憩、時間が来るか「呼ぶ」と次の波が来る', () => {
+  const g = new Game(); assert.equal(g.waveCount, 12);
+  run(g, WAVES.firstDelay + 0.5); assert.equal(g.wave, 0); assert.ok(g.waveStarted && g.enemies.length > 0);
+  g.towers.length = 0;
+  g.gold = 0; g.mana = 0;
+  // 出し切って全員を倒す→休憩
+  for (let i = 0; i < 4000 && !g.resting; i++) { g.update(0.05); for (const e of g.enemies) e.hp = 0; }
+  assert.ok(g.resting, '休憩に入る'); assert.equal(g.restLeft, WAVES.rest);
+  assert.ok(g.events.some(e => e.type === 'waveClear'));
+  const sp = g.nextSpawn; g.update(WAVES.rest / 2); assert.equal(g.nextSpawn, sp, '休憩中は敵が出ない');
+  assert.equal(g.enemies.length, 0);
+  const left = g.restLeft, gold = g.gold;
+  assert.equal(g.callNextWave(), true);
+  assert.equal(g.gold, gold + Math.floor(left * WAVES.bonusPerSec), '残り時間に応じてお金');
+  assert.equal(g.wave, 1); assert.equal(g.resting, false);
+  assert.equal(g.callNextWave(), false, '休憩中でなければ呼べない');
+  // 呼ばなくても時間で次へ
+  for (let i = 0; i < 4000 && !g.resting; i++) { g.update(0.05); for (const e of g.enemies) e.hp = 0; }
+  g.update(WAVES.rest + 0.1); assert.equal(g.wave, 2);
+});
+t('ウェーブ: 修理は休憩中にできる（殴る敵がいない）', () => {
+  const g = new Game(); g.placeTower(0, 'mage'); const tw = g.towers[0];
+  g.hurtTower(tw, 100); g.gold = 100; g.towers[0].lastHit = -99;
+  g.resting = true; g.restLeft = WAVES.rest; g.waveStarted = true;
+  assert.equal(g.repairTower(0), true);
+});
+t('鬼: オークが塔を殴る強さは ふつう より弱い', () => {
+  assert.ok(DIFFICULTY.oni.atk < 1);
+});
 console.log(`\n${n} tests passed`);

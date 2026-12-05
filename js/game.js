@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -54,6 +54,11 @@ export class Game {
     this.mana = STRIKE.manaStart;
     this.strikes = []; // 着弾待ちの雷・隕石
     this.leaked = 0;   // ゴールまで抜けた敵の数
+    this.wave = 0;          // 今の（または次の）ウェーブ番号(0始まり)
+    this.waveT = -WAVES.firstDelay; // 今のウェーブが始まってからの秒数（負=開始待ち）
+    this.resting = false;   // 休憩中か
+    this.restLeft = 0;
+    this.waveStarted = false;
   }
 
   // 塔の種類ごとの実効値。強化するほど爆発・吹き飛ばし・攻撃が育つ（魔法の塔は特に大きく育つ）
@@ -70,7 +75,8 @@ export class Game {
   // 見た目の段(魔法の塔のLvごとの飾り)
   mageLook(lv = 1) { return TOWER_UPGRADE.mage[Math.min(Math.max(1, lv), TOWER_UPGRADE.maxLevel) - 1].look; }
   get ultimateReady() { return this.gauge >= ULTIMATE.max; }
-  get totalTime() { return this.stage.spawns[this.stage.spawns.length - 1].t; }
+  get waveCount() { return this.stage.waveCount; }
+  get totalTime() { return Math.max(...this.stage.spawns.map(s => s.t)); }
 
   placeTower(padIndex, type) {
     const def = TOWERS[type];
@@ -193,6 +199,21 @@ export class Game {
     }
   }
 
+  // 休憩中に「次の波を呼ぶ」。残り時間に応じてお金がもらえる
+  callNextWave() {
+    if (this.state !== 'playing' || !this.resting) return false;
+    const bonus = Math.floor(this.restLeft * WAVES.bonusPerSec);
+    this.gold += bonus;
+    this.events.push({ type: 'callWave', bonus });
+    this.startNextWave();
+    return true;
+  }
+  startNextWave() {
+    this.resting = false; this.restLeft = 0;
+    this.wave++; this.waveT = 0; this.waveStarted = true;
+    this.events.push({ type: 'waveStart', wave: this.wave + 1 });
+  }
+
   castUltimate() {
     if (this.state !== 'playing' || !this.ultimateReady) return false;
     this.gauge = 0;
@@ -226,13 +247,20 @@ export class Game {
   update(dt) {
     if (this.state !== 'playing') return;
     this.time += dt;
-    this.mana = Math.min(STRIKE.manaMax, this.mana + STRIKE.regenPerSec * dt);
+    this.mana = Math.min(STRIKE.manaMax, this.mana + STRIKE.regenPerSec * (this.resting ? WAVES.restManaMult : 1) * dt);
     for (const s of this.strikes) { s.t -= dt; if (s.t <= 0) { s.done = true; this.resolveStrike(s); } }
     this.strikes = this.strikes.filter(s => !s.done);
     this.gauge = Math.min(ULTIMATE.max, this.gauge + ULTIMATE.passivePerSec * dt);
 
     const sp = this.stage.spawns;
-    while (this.nextSpawn < sp.length && sp[this.nextSpawn].t <= this.time) {
+    if (this.resting) {
+      this.restLeft -= dt;
+      if (this.restLeft <= 0) this.startNextWave();
+    } else {
+      this.waveT += dt;
+      if (!this.waveStarted && this.waveT >= 0) { this.waveStarted = true; this.events.push({ type: 'waveStart', wave: this.wave + 1 }); }
+    }
+    while (!this.resting && this.waveStarted && this.nextSpawn < sp.length && sp[this.nextSpawn].wave === this.wave && sp[this.nextSpawn].rt <= this.waveT) {
       const def = ENEMIES[sp[this.nextSpawn].type];
       const hp = def.hp * (sp[this.nextSpawn].hpMult || 1);
       const p = this.posAt(0);
@@ -264,7 +292,7 @@ export class Game {
           const d = Math.hypot(t.x - e.x, t.y - e.y);
           if (d <= nd) { nd = d; near = t; }
         }
-        if (near) this.hurtTower(near, def.atk * dt);
+        if (near) this.hurtTower(near, def.atk * (DIFFICULTY[this.difficulty].atk || 1) * dt);
       }
     }
 
@@ -312,6 +340,11 @@ export class Game {
 
     if (this.lives <= 0) { this.lives = 0; this.state = 'lost'; }
     else if (this.nextSpawn >= sp.length && this.enemies.length === 0) this.state = 'won';
+    else if (!this.resting && this.waveStarted && this.enemies.length === 0 && (this.nextSpawn >= sp.length || sp[this.nextSpawn].wave !== this.wave)) {
+      // この波の敵が全員いなくなった（倒した・抜けた）→ 休憩
+      this.resting = true; this.restLeft = WAVES.rest;
+      this.events.push({ type: 'waveClear', wave: this.wave + 1 });
+    }
   }
 
   impact(p, def) {
