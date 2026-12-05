@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, META, MAGE_EVO, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -29,7 +29,7 @@ export const PATH_LENGTH = stage1Path.length;
 export const posAt = stage1Path.posAt; // ステージ1の道（テスト用）
 
 export class Game {
-  constructor(stageIndex = 0, meta = { dmg: 0, gauge: 0, gold: 0 }, difficulty = 'normal') {
+  constructor(stageIndex = 0, difficulty = 'normal') {
     this.difficulty = difficulty;
     this.stageIndex = stageIndex;
     this.stage = stageFor(stageIndex, difficulty);
@@ -38,10 +38,9 @@ export class Game {
     this.posAt = road.posAt;
     this.pathLength = road.length;
     this.maxDist = 0; // 敵が道のどこまで来たか（最大の進行距離）
-    this.meta = meta;
     this.state = 'playing'; // playing | won | lost
     this.time = 0;
-    this.gold = START.gold + META.upgrades.gold.per * (meta.gold || 0);
+    this.gold = START.gold + (DIFFICULTY[difficulty].startGold || 0);
     this.lives = START.lives;
     this.gauge = 0;
     this.enemies = [];
@@ -57,25 +56,19 @@ export class Game {
     this.leaked = 0;   // ゴールまで抜けた敵の数
   }
 
-  get dmgMult() { return 1 + META.upgrades.dmg.per * (this.meta.dmg || 0); }
-  get gaugeMult() { return 1 + META.upgrades.gauge.per * (this.meta.gauge || 0); }
-  get knockMult() { return 1 + META.upgrades.knock.per * (this.meta.knock || 0); }
-  get blastMult() { return 1 + META.upgrades.blast.per * (this.meta.blast || 0); }
-
-  // 塔の種類ごとの実効値。魔法の塔は進化・強化で爆発と吹き飛ばしが育つ
+  // 塔の種類ごとの実効値。強化するほど爆発・吹き飛ばし・攻撃が育つ（魔法の塔は特に大きく育つ）
   towerStats(type, lv = 1) {
     const def = TOWERS[type];
-    const up = TOWER_UPGRADE.levels[Math.min(Math.max(1, lv), TOWER_UPGRADE.maxLevel) - 1];
-    let splash = def.splash * up.splash, knock = def.knock * up.knock, damage = def.damage * up.damage;
-    if (type === 'mage') {
-      const evo = MAGE_EVO.levels[this.mageEvo];
-      splash *= evo.splash; knock *= evo.knock * this.knockMult; damage *= evo.damage;
-    }
-    if (def.splash) splash *= this.blastMult;
-    return { splash, knock, damage: damage * this.dmgMult, range: def.range * up.range, cooldown: def.cooldown * up.rate };
+    const i = Math.min(Math.max(1, lv), TOWER_UPGRADE.maxLevel) - 1;
+    const up = TOWER_UPGRADE.levels[i];
+    // 魔法の塔は爆発・吹き飛ばし・攻撃が専用の表で育つ（ほかの塔の共通倍率とは掛け合わせない）
+    const m = type === 'mage' ? TOWER_UPGRADE.mage[i] : up;
+    const splash = def.splash * m.splash, knock = def.knock * m.knock, damage = def.damage * m.damage;
+    return { splash, knock, damage, range: def.range * up.range, cooldown: def.cooldown * up.rate };
   }
 
-  get mageEvo() { return Math.min(this.meta.mageEvo || 0, MAGE_EVO.levels.length - 1); }
+  // 見た目の段(魔法の塔のLvごとの飾り)
+  mageLook(lv = 1) { return TOWER_UPGRADE.mage[Math.min(Math.max(1, lv), TOWER_UPGRADE.maxLevel) - 1].look; }
   get ultimateReady() { return this.gauge >= ULTIMATE.max; }
   get totalTime() { return this.stage.spawns[this.stage.spawns.length - 1].t; }
 
@@ -164,12 +157,20 @@ export class Game {
     }
   }
 
+  // 吹き飛ばし後の道の位置。続けて飛ばされるほど疲れて飛びにくくなる（入口で永遠に押し戻す手詰まりを防ぐ）
+  knockedDist(e, amount) {
+    const fatigue = Math.max(0, (e.knockFatigue || 0) - (this.time - (e.knockedAt ?? this.time)) * KNOCK_RESIST.recover);
+    const d = amount / (1 + KNOCK_RESIST.per * fatigue);
+    e.knockFatigue = fatigue + 1; e.knockedAt = this.time;
+    return Math.max(0, e.dist - d);
+  }
+
   // 天罰タップ。kind='bolt'|'meteor'。魔力が足りなければ撃てない。着弾は delay 秒後（その時いる敵が対象）
   castStrike(x, y, kind = 'bolt') {
     const def = STRIKE[kind];
     if (this.state !== 'playing' || !def || this.mana < def.cost) return false;
     this.mana -= def.cost;
-    const radius = def.radius * this.blastMult;
+    const radius = def.radius;
     this.strikes.push({ kind, x, y, radius, t: def.delay });
     this.events.push({ type: 'strikeWarn', kind, x, y, radius, delay: def.delay });
     return true;
@@ -179,16 +180,16 @@ export class Game {
     const def = STRIKE[s.kind];
     const victims = this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + ENEMIES[e.type].size);
     this.events.push({ type: 'strike', kind: s.kind, x: s.x, y: s.y, radius: s.radius, count: victims.length });
-    const kb = def.knock * this.knockMult;
+    const kb = def.knock;
     for (const e of victims) {
       const boss = !!ENEMIES[e.type].boss;
       if (!boss) {
-        const to = Math.max(0, e.dist - kb);
+        const to = this.knockedDist(e, kb);
         const q = this.posAt(to);
         this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: 'strike' });
         e.dist = to;
       }
-      this.damage(e, (boss ? def.bossDamage : def.damage) * this.dmgMult);
+      this.damage(e, (boss ? def.bossDamage : def.damage));
     }
   }
 
@@ -199,7 +200,7 @@ export class Game {
     for (const e of this.enemies.slice()) {
       const def = ENEMIES[e.type];
       this.events.push({ type: 'ultHit', x: e.x, y: e.y });
-      const kb = ULTIMATE.knock * this.knockMult;
+      const kb = ULTIMATE.knock;
       const q = this.posAt(Math.max(0, e.dist - kb));
       this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: kb, tower: 'ult' });
       e.dist = Math.max(0, e.dist - kb);
@@ -214,8 +215,8 @@ export class Game {
     e.flash = noFlash ? 0 : 0.08;
     if (e.hp <= 0) {
       const def = ENEMIES[e.type];
-      this.gold += def.gold;
-      this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge * this.gaugeMult);
+      this.gold += def.gold * (DIFFICULTY[this.difficulty].gold || 1);
+      this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge);
       this.kills++;
       this.mana = Math.min(STRIKE.manaMax, this.mana + (def.boss ? STRIKE.bossKillRegen : STRIKE.killRegen));
       this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type });
@@ -228,7 +229,7 @@ export class Game {
     this.mana = Math.min(STRIKE.manaMax, this.mana + STRIKE.regenPerSec * dt);
     for (const s of this.strikes) { s.t -= dt; if (s.t <= 0) { s.done = true; this.resolveStrike(s); } }
     this.strikes = this.strikes.filter(s => !s.done);
-    this.gauge = Math.min(ULTIMATE.max, this.gauge + ULTIMATE.passivePerSec * this.gaugeMult * dt);
+    this.gauge = Math.min(ULTIMATE.max, this.gauge + ULTIMATE.passivePerSec * dt);
 
     const sp = this.stage.spawns;
     while (this.nextSpawn < sp.length && sp[this.nextSpawn].t <= this.time) {
@@ -291,7 +292,7 @@ export class Game {
       if (!best) continue;
       t.cd = st.cooldown;
       t.angle = Math.atan2(best.y - t.y, best.x - t.x);
-      this.projectiles.push({ x: t.x, y: t.y, tx: best.x, ty: best.y, target: best, tower: t.type, lv: t.lv, from: t });
+      this.projectiles.push({ x: t.x, y: t.y, tx: best.x, ty: best.y, target: best, tower: t.type, lv: t.lv, evo: t.type === 'mage' ? this.mageLook(t.lv) : 0, from: t });
       this.events.push({ type: 'shoot', x: t.x, y: t.y, tower: t.type });
     }
 
@@ -318,22 +319,16 @@ export class Game {
     const victims = st.splash
       ? this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
       : (p.target.hp > 0 ? [p.target] : []);
-    this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, lv: p.lv, radius: st.splash, evo: p.tower === 'mage' ? this.mageEvo : 0, count: victims.length });
+    this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, lv: p.lv, radius: st.splash, evo: p.tower === 'mage' ? this.mageLook(p.lv) : 0, count: victims.length });
     for (const e of victims) {
       if (def.slow) { e.slow = def.slow; e.slowUntil = this.time + def.slowTime; }
       if (st.knock && !ENEMIES[e.type].boss) {
-        const to = Math.max(0, e.dist - st.knock);
+        const to = this.knockedDist(e, st.knock);
         const q = this.posAt(to);
-        this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: p.tower });
+        this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: p.tower, evo: p.tower === 'mage' ? this.mageLook(p.lv) : 0 });
         e.dist = to;
       }
       this.damage(e, st.damage);
     }
-  }
-
-  // クリア報酬ポイント
-  rewardPoints() {
-    if (this.state !== 'won') return 0;
-    return META.clearPoints + (this.lives >= META.perfectLives ? META.perfectBonus : 0);
   }
 }

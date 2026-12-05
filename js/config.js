@@ -45,6 +45,12 @@ export const TOWER_UPGRADE = {
     { splash: 1.35, knock: 1.5,  damage: 1.5,  range: 1.1,  rate: 0.9,  size: 1.18 },
     { splash: 1.8,  knock: 2.2,  damage: 2.4,  range: 1.2,  rate: 0.8,  size: 1.38 },
   ],
+  // 魔法の塔だけ爆発・吹き飛ばしが特に育つ（旧「進化」。Lv3が旧・星砕きの塔）。look=見た目の段(art.jsの魔法陣・王冠・玉の数)
+  mage: [
+    { splash: 1,    knock: 1,   damage: 1,    look: 0, name: '魔法の塔' },
+    { splash: 1.4,  knock: 1.7, damage: 1.5,  look: 1, name: '大魔法の塔' },
+    { splash: 1.9,  knock: 2.6, damage: 2.2,  look: 3, name: '星砕きの塔' },
+  ],
 };
 
 export const ENEMIES = {
@@ -68,15 +74,19 @@ export const REPAIR = {
 };
 
 // 難しさ。count=敵の数の倍率（中心）、hp=1体の硬さ、speed=足の速さ。出現の間隔は count で詰めるので、時間の長さは変わらない
+// ramp/hpRamp=ウェーブが進むほど数/硬さが増える割合(鬼は序盤は耐えられ、後半ほど大群になる)。gold=敵を倒したときのお金の倍率、startGold=最初のお金への上乗せ（難しい分、多く来る敵からたくさん稼げる）
 export const DIFFICULTY = {
-  normal: { name: 'ふつう',     desc: '標準',                 count: 1,   hp: 1,    speed: 1 },
-  hard:   { name: 'むずかしい', desc: '敵の数と強さが約1.5倍', count: 1.5, hp: 1.36,  speed: 1.05 },
-  oni:    { name: '鬼',         desc: '大群が超高速で押し寄せ、抜けてくる',     count: 5,   hp: 3,   speed: 1.35, bossHp: 1.3, hordeHp: 1.3, hordeCount: 3 },
+  normal: { name: 'ふつう',     desc: '標準',                 count: 1,   hp: 1,    speed: 1, gold: 1, startGold: 0 },
+  hard:   { name: 'むずかしい', desc: '敵の数と強さが約1.5倍', count: 1.5, hp: 1.36,  speed: 1.05, gold: 1, startGold: 0 },
+  oni:    { name: '鬼',         desc: '大群が超高速で押し寄せ、抜けてくる',     count: 2.5, hp: 2.2, ramp: 0.3, hpRamp: 0.1,   speed: 1.35, bossHp: 1.3, hordeHp: 1.3, hordeCount: 3, gold: 1.5, startGold: 100 },
 };
 export const DIFFICULTY_ORDER = ['normal', 'hard', 'oni'];
 // 鬼だけ、最後のウェーブ(w=9)を特に強くする。うまく遊んでも数体は抜けてくる山場にする
-export const ONI_FINAL = { wave: 9, count: 1.4, hp: 1.8, speed: 1.1 };
+export const ONI_FINAL = { wave: 9, count: 1.8, hp: 2.6, speed: 1.15 };
 export const GAP_MIN_ABS = 0.08; // 大群でも出現間隔はこれ以下にしない
+
+// 吹き飛ばしの手詰まり防止: 続けて飛ばされるほど飛距離が 1/(1+per×疲れ) に縮む。疲れは1発で+1、毎秒 recover ずつ回復
+export const KNOCK_RESIST = { per: 0.25, recover: 0.5 };
 
 export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
@@ -93,31 +103,6 @@ export const STRIKE = {
 };
 
 export const START = { gold: 175, lives: 20 };
-
-// 強さの持ち越し（クリア報酬ポイントで強化）
-export const META = {
-  clearPoints: 3, perfectBonus: 1, perfectLives: 15,
-  upgrades: {
-    dmg:   { name: 'タワー攻撃力', per: 0.10, desc: '+10% / Lv' },
-    gauge: { name: '必殺ゲージ増加', per: 0.15, desc: '+15% / Lv' },
-    gold:  { name: '初期ゴールド', per: 20, desc: '+20 / Lv' },
-    blast: { name: '爆発の広さ', per: 0.08, desc: '魔法・氷の爆発 +8% / Lv' },
-    knock: { name: '吹き飛ばし力', per: 0.12, desc: '魔法の塔・必殺 +12% / Lv' },
-  },
-  maxLevel: 10,
-};
-
-// 魔法の塔の進化（クリア報酬ポイントで1段ずつ）。爆発の広さ(splash)・吹き飛ばし(knock)・攻撃力(damage)は倍率
-// 進化するほど、爆発が大きく、敵が遠くまで吹き飛ぶ
-export const MAGE_EVO = {
-  costs: [2, 4, 6], // 次の段に進化するためのポイント
-  levels: [
-    { name: '魔法の塔',     splash: 1,    knock: 1,   damage: 1 },
-    { name: '大魔法の塔',   splash: 1.35, knock: 1.9, damage: 1.2 },
-    { name: '爆裂魔法の塔', splash: 1.6, knock: 2.5, damage: 1.35 },
-    { name: '星砕きの塔',   splash: 2,    knock: 3.4, damage: 1.6 },
-  ],
-};
 
 // 各ステージの道・置き場・敵の出方。ステージ1は従来どおり
 export const WAVE = { baseCount: 16, countPerWave: 9, hpPerWave: 0.2, hpQuad: 0.13, speedPerWave: 0.065, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
@@ -165,7 +150,7 @@ export const STAGE_DEFS = [
       [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
       [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
     ],
-    mix: mix2, hpScale: 1.15, countScale: 1.05, oniHp: 0.6,
+    mix: mix2, hpScale: 0.85, countScale: 0.85, oniHp: 0.6,
     horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, bossHp: 0.75,
   },
   {
@@ -178,7 +163,7 @@ export const STAGE_DEFS = [
       [220, 285], [400, 285], [580, 285], [760, 285], [30, 285],
       [220, 400], [400, 400], [580, 400], [760, 400],
     ],
-    mix: mix3, hpScale: 1.1, countScale: 0.9, oniHp: 2.2,
+    mix: mix3, hpScale: 0.95, countScale: 0.85, oniHp: 1.3,
     horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, bossHp: 1.1,
   },
 ];
@@ -191,10 +176,11 @@ function makeStage(index, diffKey = 'normal') {
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
     const F = diffKey === 'oni' && w === ONI_FINAL.wave ? ONI_FINAL : { count: 1, hp: 1, speed: 1 };
-    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count * def.countScale * F.count);
+    const ramp = 1 + (D.ramp || 0) * w;
+    const count = Math.round((WAVE.baseCount + w * WAVE.countPerWave) * D.count * ramp * def.countScale * F.count);
     const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
     const speedMult = (1 + w * WAVE.speedPerWave) * D.speed * F.speed;
-    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * def.hpScale * F.hp;
+    const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * (1 + (D.hpRamp || 0) * w) * def.hpScale * F.hp;
     for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, type: def.mix(w, i), hpMult, speedMult });
   }
   const H = def.horde;
