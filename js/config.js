@@ -54,11 +54,16 @@ export const TOWER_UPGRADE = {
 };
 
 export const ENEMIES = {
-  goblin: { name: 'ゴブリン', hp: 26, speed: 64, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f' },
-  wolf:   { name: 'ウルフ',   hp: 16, speed: 110, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a' },
-  orc:    { name: 'オーク',   hp: 170, speed: 46, gold: 7, gauge: 3, leak: 2, size: 16, color: '#a0522d', atk: 1.2, atkRange: 90 },
-  boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true, atk: 25, atkRange: 120 },
+  goblin: { name: 'ゴブリン', hp: 26, speed: 64, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f', fly: { dist: 210, up: 470, spin: 13 } },
+  wolf:   { name: 'ウルフ',   hp: 16, speed: 110, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a', fly: { dist: 270, up: 500, spin: 15 } },
+  orc:    { name: 'オーク',   hp: 170, speed: 46, gold: 7, gauge: 3, leak: 2, size: 16, color: '#a0522d', atk: 1.2, atkRange: 90, swing: 0.9, fly: { dist: 38, up: 210, spin: 2.5 } },
+  boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true, atk: 25, atkRange: 120, swing: 1.3, fly: { dist: 0, up: 0, spin: 0 } },
 };
+
+// 見た目の動き。swing=腕を振り下ろす周期(秒)、fly=倒れたときの飛び方(dist=飛距離px・up=初速・spin=回転)。軽い敵ほど遠くへ、重いと近く
+// SWING_HIT: 振りの何割で当たるか。BODY_MAX: 同時に飛ぶ死体の上限（スマホで重くならないように）
+export const SWING_HIT = 0.45;
+export const BODY_MAX = 36;
 
 // 後半(fromWave番目以降)のオークは重くて吹き飛びにくく(knock=飛距離の倍率)、1体は柔らかく(hp倍)、そのぶん数を増やす(1/hp倍)。
 // 全体の硬さは変えずに「押し返し続ける」ではなく「その場でまとめてなぎ倒す」形にする
