@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX } from './config.js';
 
 const particles = [];
 let flash = 0;
@@ -41,9 +41,20 @@ function drawRepairBar(ctx, t, game) {
   }
 }
 
+const SHAKE_TIME = 0.3;
 function drawTower(ctx, t, game, now) {
+  const k = (game.time - (t.smashAt ?? -99)) / SHAKE_TIME; // 殴られた瞬間の揺れ
+  const hit = game.isUnderAttack(t) && !t.broken;
+  ctx.save();
+  if (k >= 0 && k < 1) ctx.translate(Math.sin(k * 40) * 5 * (1 - k), -Math.max(0, Math.sin(k * 20)) * 2);
+  if (hit) { // 殴られ中の塔: 赤く脈打つ輪（小さい画面でも見える）
+    ctx.strokeStyle = `rgba(255,60,40,${0.55 + 0.35 * Math.sin(now * 14)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(t.x, t.y - 6, 26, 0, Math.PI * 2); ctx.stroke();
+  }
   drawTowerBody(ctx, t, game, now);
+  if (k >= 0 && k < 0.35) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - k / 0.35)})`; ctx.beginPath(); ctx.arc(t.x, t.y - 6, 18, 0, Math.PI * 2); ctx.fill(); }
   drawRepairBar(ctx, t, game);
+  ctx.restore();
 }
 
 function drawTowerBody(ctx, t, game, now) {
@@ -127,23 +138,106 @@ function drawRange(ctx, x, y, range) {
   ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
 }
 
-function drawEnemy(ctx, e, now) {
-  const def = ENEMIES[e.type];
-  const s = def.size;
-  const bob = Math.sin(now * 10 + e.id) * 1.5;
-  ctx.fillStyle = 'rgba(0,0,0,.3)';
-  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.8, s, s * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = e.flash > 0 ? '#fff' : def.color;
-  ctx.beginPath(); ctx.arc(e.x, e.y + bob, s, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#fff'; // 目
-  ctx.fillRect(e.x - s * 0.5, e.y + bob - s * 0.3, s * 0.35, s * 0.35);
-  ctx.fillRect(e.x + s * 0.15, e.y + bob - s * 0.3, s * 0.35, s * 0.35);
-  if (e.hp < e.maxHp) { // HPバー
-    ctx.fillStyle = '#400'; ctx.fillRect(e.x - s, e.y - s - 8, s * 2, 4);
-    ctx.fillStyle = '#4e4'; ctx.fillRect(e.x - s, e.y - s - 8, s * 2 * Math.max(0, e.hp / e.maxHp), 4);
+// ---- 魔物の絵（すべてプログラムで描く。素材なし）。原点=体の中心、右向きで描いて face で反転 ----
+const OUT = '#1a1410';
+function poly(ctx, pts, fill) { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
+function oval(ctx, x, y, rx, ry, fill, rot = 0) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); ctx.stroke(); }
+function limb(ctx, x1, y1, x2, y2, w, col) { ctx.strokeStyle = OUT; ctx.lineWidth = w + 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; }
+
+// 振り下ろしの腕の角度: 構え → 振りかぶる → 一気に振り下ろす(SWING_HITで命中) → 戻る
+function swingAngle(ph) {
+  const rest = -0.5, up = -2.3, down = 1.15;
+  if (ph < SWING_HIT * 0.65) { const k = ph / (SWING_HIT * 0.65); return rest + (up - rest) * k * k * (3 - 2 * k); }
+  if (ph < SWING_HIT) { const k = (ph - SWING_HIT * 0.65) / (SWING_HIT * 0.35); return up + (down - up) * k * k; }
+  if (ph < SWING_HIT + 0.12) return down;
+  const k = (ph - SWING_HIT - 0.12) / (1 - SWING_HIT - 0.12); return down + (rest - down) * Math.min(1, k);
+}
+
+// o = {walk(歩きの位相), flash, swing(0〜1 or -1=殴っていない)}。色は flash 中ぜんぶ白（当たった瞬間に白く光る）
+function drawMonster(ctx, type, s, o) {
+  const F = o.flash, c = col => F ? '#fff' : col;
+  const w = Math.sin(o.walk), w2 = Math.sin(o.walk + Math.PI);
+  ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (type === 'goblin') { // 小さくて緑、とがった耳、短剣
+    const hop = Math.abs(w) * 1.6;
+    limb(ctx, -s * 0.25, s * 0.5, -s * 0.25 + w * s * 0.35, s * 0.95, 2.4, c('#3f7a2c'));
+    limb(ctx, s * 0.25, s * 0.5, s * 0.25 + w2 * s * 0.35, s * 0.95, 2.4, c('#3f7a2c'));
+    ctx.translate(0, -hop);
+    oval(ctx, 0, s * 0.15, s * 0.6, s * 0.62, c('#7cc35a'));
+    poly(ctx, [[-s * 0.35, -s * 0.5], [-s * 1.35, -s * 0.95 + w * 1.5], [-s * 0.45, -s * 0.15]], c('#7cc35a')); // とがった耳
+    poly(ctx, [[s * 0.35, -s * 0.5], [s * 1.35, -s * 0.95 + w * 1.5], [s * 0.45, -s * 0.15]], c('#7cc35a'));
+    oval(ctx, 0, -s * 0.38, s * 0.62, s * 0.55, c('#8fd668'));
+    if (!F) { ctx.fillStyle = '#ffec3a'; ctx.fillRect(-s * 0.4, -s * 0.5, s * 0.28, s * 0.22); ctx.fillRect(s * 0.12, -s * 0.5, s * 0.28, s * 0.22);
+      ctx.fillStyle = '#000'; ctx.fillRect(-s * 0.3, -s * 0.45, s * 0.1, s * 0.14); ctx.fillRect(s * 0.22, -s * 0.45, s * 0.1, s * 0.14); }
+    limb(ctx, s * 0.5, s * 0.1, s * 1.05, s * 0.05 - w * 2, 2.4, c('#7cc35a')); // 短剣
+    poly(ctx, [[s * 1.0, -s * 0.05 - w * 2], [s * 1.7, -s * 0.2 - w * 2], [s * 1.05, s * 0.15 - w * 2]], c('#ddd'));
+  } else if (type === 'wolf') { // 横長・四つ足・しっぽ
+    const run = Math.abs(w) * 1.4;
+    for (const [lx, ph, d] of [[-s * 0.85, w, '#555'], [s * 0.7, w, '#555'], [-s * 0.5, w2, '#777'], [s * 1.0, w2, '#777']])
+      limb(ctx, lx, s * 0.25, lx + ph * s * 0.55, s * 0.95, 2.6, c(d));
+    ctx.translate(0, -run);
+    poly(ctx, [[-s * 1.1, s * 0.0], [-s * 2.0, -s * 0.5 + w2 * 3], [-s * 2.3, -s * 0.15 + w2 * 3], [-s * 1.2, s * 0.35]], c('#9a9a9a')); // しっぽ
+    oval(ctx, 0, 0, s * 1.35, s * 0.62, c('#a8a8a8'));
+    oval(ctx, s * 0.2, s * 0.2, s * 0.9, s * 0.3, c('#d0d0d0'));
+    oval(ctx, s * 1.2, -s * 0.38, s * 0.58, s * 0.5, c('#a8a8a8'));
+    poly(ctx, [[s * 1.55, -s * 0.5], [s * 2.2, -s * 0.2], [s * 1.5, -s * 0.05]], c('#bbb')); // 口もと
+    poly(ctx, [[s * 0.95, -s * 0.75], [s * 1.05, -s * 1.3], [s * 1.35, -s * 0.8]], c('#8a8a8a')); // 耳
+    if (!F) { ctx.fillStyle = '#ff5a3a'; ctx.fillRect(s * 1.3, -s * 0.55, s * 0.28, s * 0.2); ctx.fillStyle = '#fff'; ctx.fillRect(s * 1.7, -s * 0.12, s * 0.12, s * 0.12); }
+  } else { // orc / boss: 腕を振り下ろす
+    const boss = type === 'boss', sw = o.swing >= 0, ang = sw ? swingAngle(o.swing) : -0.5 + w * 0.12;
+    const skin = boss ? '#8a3fb0' : '#b0653a', dark = boss ? '#4a1666' : '#6e3a1c';
+    const step = boss ? 0.28 : 0.4, hop = Math.abs(w) * (boss ? 1.6 : 2.4);
+    if (boss) { // マント（なびく）
+      const fl = Math.sin(o.walk * 0.7) * s * 0.18;
+      poly(ctx, [[-s * 0.55, -s * 0.7], [-s * 1.5 + fl, s * 0.2], [-s * 1.7 + fl * 1.5, s * 1.0], [-s * 0.9, s * 0.85], [-s * 0.3, s * 0.9], [s * 0.3, -s * 0.65]], c('#b01c2e'));
+    }
+    limb(ctx, -s * 0.35, s * 0.45, -s * 0.35 + w * s * step, s * 0.98, s * 0.38, c(dark));
+    limb(ctx, s * 0.35, s * 0.45, s * 0.35 + w2 * s * step, s * 0.98, s * 0.38, c(dark));
+    ctx.translate(0, -hop);
+    poly(ctx, [[-s * 0.95, -s * 0.5], [s * 0.95, -s * 0.5], [s * 0.6, s * 0.65], [-s * 0.6, s * 0.65]], c(skin)); // 肩幅の広い体
+    oval(ctx, -s * 0.9, -s * 0.38, s * 0.38, s * 0.34, c(dark)); // 肩
+    oval(ctx, s * 0.9, -s * 0.38, s * 0.38, s * 0.34, c(dark));
+    ctx.fillStyle = c(dark); ctx.fillRect(-s * 0.6, s * 0.28, s * 1.2, s * 0.16);
+    oval(ctx, s * 0.1, -s * 0.78, s * 0.42, s * 0.38, c(skin)); // 頭（小さめ）
+    poly(ctx, [[s * 0.28, -s * 0.55], [s * 0.4, -s * 0.2], [s * 0.5, -s * 0.55]], c('#fffbe0')); // 牙
+    if (boss) { // 角
+      poly(ctx, [[-s * 0.15, -s * 1.05], [-s * 0.5, -s * 1.75], [s * 0.05, -s * 1.15]], c('#f0e6c8'));
+      poly(ctx, [[s * 0.3, -s * 1.1], [s * 0.7, -s * 1.8], [s * 0.45, -s * 1.0]], c('#f0e6c8'));
+    }
+    if (!F) { ctx.fillStyle = boss ? '#ff3a3a' : '#ffec3a'; ctx.fillRect(s * 0.0, -s * 0.9, s * 0.22, s * 0.14); ctx.fillRect(s * 0.3, -s * 0.9, s * 0.22, s * 0.14); }
+    // 腕とこん棒（肩を支点に回す）
+    ctx.save(); ctx.translate(s * 0.85, -s * 0.35); ctx.rotate(ang);
+    limb(ctx, 0, 0, s * 0.95, 0, s * 0.36, c(skin));
+    ctx.translate(s * 0.9, 0);
+    ctx.fillStyle = c('#7a5a30'); ctx.fillRect(0, -s * 0.09, s * 1.1, s * 0.18); ctx.strokeRect(0, -s * 0.09, s * 1.1, s * 0.18);
+    oval(ctx, s * 1.25, 0, s * 0.42, s * 0.3, c('#5c4020'));
+    if (!F) { ctx.fillStyle = '#ccc'; for (const sy of [-0.2, 0.2]) { ctx.fillRect(s * 1.15, s * sy - 2, 3, 4); ctx.fillRect(s * 1.4, s * sy - 2, 3, 4); } }
+    ctx.restore();
   }
-  if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x, e.y + bob, s + 3, 0, Math.PI * 2); ctx.stroke(); }
+}
+
+function drawEnemy(ctx, e, game, now) {
+  const def = ENEMIES[e.type], s = def.size;
+  const sw = e.target && def.swing ? e.swingT / def.swing : -1;
+  const walk = e.dist / (s * 1.3) * 3.2; // 道を進んだ距離で足が動く（遅くなれば足もゆっくり）
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : 1.1), s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  let face = e.face || 1;
+  if (e.target) face = e.target.x >= e.x ? 1 : -1; // 殴るときは塔の方を向く
+  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(face, 1);
+  drawMonster(ctx, e.type, s, { walk, flash: e.flash > 0, swing: sw });
+  ctx.restore();
+  const top = e.y - s * (def.boss ? 1.8 : e.type === 'wolf' ? 1.1 : 1.3);
+  if (e.hp < e.maxHp || def.boss) { // HPバー（魔王は常に）
+    const bw = Math.max(s * 1.6, 22);
+    ctx.fillStyle = '#400'; ctx.fillRect(e.x - bw / 2, top - 6, bw, 4);
+    ctx.fillStyle = def.boss ? '#e5e' : '#4e4'; ctx.fillRect(e.x - bw / 2, top - 6, bw * Math.max(0, e.hp / e.maxHp), 4);
+  }
+  if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.2, s * 1.5, s * 1.2, 0, 0, Math.PI * 2); ctx.stroke(); }
+  if (e.target) { // 今どの塔を殴っているか: 敵から塔へ赤い点線
+    ctx.strokeStyle = 'rgba(255,70,50,.7)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.target.x, e.target.y - 6); ctx.stroke(); ctx.setLineDash([]);
+  }
 }
 
 function drawProjectile(ctx, p) {
@@ -153,10 +247,30 @@ function drawProjectile(ctx, p) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
 }
 
+const PART_CAP = 500; // 敵が大量でもスマホが重くならないよう、粒の総数に上限
 function burst(x, y, color, n, speed, life, size = 3) {
+  n = Math.min(n, Math.max(0, PART_CAP - particles.length));
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7);
     particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, color, size });
+  }
+}
+
+// 倒れた魔物の体: 軽い敵はくるくる回って弧を描いて飛び、地面に落ちたら砂煙。重い敵(オーク・魔王)はその場で倒れる
+function spawnBody(ev, def) {
+  let n = 0; for (const p of particles) if (p.body) n++;
+  if (n >= BODY_MAX) return; // 同時に飛ぶ数に上限
+  const f = def.fly, T = f.up > 0 ? 2 * f.up / GRAV : 0;
+  const dir = ev.bx > 0 ? 1 : -1;
+  const heavy = f.dist < 60;
+  particles.push({ body: true, type: ev.enemy, size: def.size, x: ev.x, y: ev.y, y0: ev.y, vx: T ? ev.bx * f.dist / T : 0, vy: -f.up,
+    rot: 0, vr: dir * f.spin * (0.8 + Math.random() * 0.4), face: ev.face || 1, heavy, boss: !!def.boss, landed: false, life: heavy ? 1.4 : 2, max: heavy ? 1.4 : 2, lie: 0 });
+}
+const GRAV = 1500;
+function dust(x, y, n, size, col = '#c9b48a') {
+  for (let i = 0; i < n && particles.length < PART_CAP; i++) {
+    const a = -Math.PI * (0.1 + 0.8 * Math.random()), v = 40 + Math.random() * 90;
+    particles.push({ puff: true, x: x + (Math.random() - 0.5) * size, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, life: 0.5, max: 0.5, size: size * (0.5 + Math.random() * 0.6), color: col });
   }
 }
 
@@ -164,10 +278,11 @@ function burst(x, y, color, n, speed, life, size = 3) {
 function killEffect(ev) {
   const def = ENEMIES[ev.enemy];
   const big = !!def.boss;
-  burst(ev.x, ev.y, def.color, big ? 70 : 12, 240, 0.55, 4);
-  burst(ev.x, ev.y, '#fff', big ? 30 : 5, 320, 0.25, 3);
+  burst(ev.x, ev.y, def.color, big ? 70 : 5, 240, 0.45, 4);
+  burst(ev.x, ev.y, '#fff', big ? 30 : 3, 320, 0.2, 3);
   particles.push({ ring: true, x: ev.x, y: ev.y, r: def.size * (big ? 6 : 2.6), life: 0.28, max: 0.28, color: '#ffe9a8' });
-  const pieces = big ? 14 : 4;
+  spawnBody(ev, def);
+  const pieces = big ? 14 : ev.enemy === 'orc' ? 3 : 0;
   for (let i = 0; i < pieces; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = 160 + Math.random() * 220;
     particles.push({ chunk: true, x: ev.x, y: ev.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6,
@@ -237,7 +352,20 @@ export function onEvent(ev) {
     case 'ultimate': flash = 0.7; shake = 0.8; break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
     case 'leak': flash = Math.max(flash, 0.15); break;
-    case 'towerHit': burst(ev.x, ev.y - 6, '#c9a56a', 4, 120, 0.3, 3); break;
+    case 'towerHit': break;
+    case 'smash': { // こん棒が当たった瞬間: 白い衝撃・火花・破片（塔の揺れは render 側）
+      const k = ev.big ? 2 : 1;
+      particles.push({ ring: true, x: ev.x, y: ev.y - 6, r: 26 * k, life: 0.25, max: 0.25, color: '#fff' });
+      burst(ev.x, ev.y - 6, '#ffd24a', 8 * k, 330, 0.3, 3);
+      burst(ev.x, ev.y - 6, '#fff', 4 * k, 260, 0.2, 2);
+      for (let i = 0; i < 3 * k && particles.length < PART_CAP; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, v = 120 + Math.random() * 160;
+        particles.push({ chunk: true, x: ev.x, y: ev.y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 20,
+          life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#777' : '#c9a56a', size: 4 + Math.random() * 4 });
+      }
+      shake = Math.max(shake, ev.big ? 0.25 : 0.06);
+      break;
+    }
     case 'towerWarn': particles.push({ ring: true, x: ev.x, y: ev.y, r: 36, life: 0.5, max: 0.5, color: '#ff4040' });
       particles.push({ text: '⚠', x: ev.x, y: ev.y - 34, vx: 0, vy: -20, life: 1.2, max: 1.2, size: 26, color: '#ff4040' }); break;
     case 'towerBreak': burst(ev.x, ev.y, '#777', 24, 260, 0.6, 4); shake = Math.max(shake, 0.3); break;
@@ -255,11 +383,29 @@ export function onEvent(ev) {
   }
 }
 
+function updateBody(p, dt) {
+  if (p.landed) { // 重い敵: 倒れて少し横たわり、消えるときに煙
+    p.lie += dt;
+    if (p.lie > 0.7 && !p.puffed) { p.puffed = true; dust(p.x, p.y + p.size * 0.9, p.boss ? 14 : 6, p.size * 0.8, '#8a7a66'); }
+    return;
+  }
+  p.x += p.vx * dt; p.y += p.vy * dt; p.vy += GRAV * dt; p.rot += p.vr * dt;
+  if (p.vy > 0 && p.y >= p.y0) {
+    p.y = p.y0; p.landed = true;
+    dust(p.x, p.y + p.size * 0.9, p.heavy ? (p.boss ? 12 : 6) : 5, p.size);
+    if (p.heavy) { p.rot = p.face * Math.PI / 2 * 0.95; p.life = Math.min(p.life, 1.0); p.max = p.life + 0; }
+    else p.life = 0; // 軽い敵は着地で煙になって消える
+  }
+}
+
 export function updateEffects(dt) {
   for (const p of particles) {
     p.life -= dt;
-    if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
+    if (p.body) updateBody(p, dt);
+    else if (p.puff) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
+    else if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
+    else if (p.body || p.puff) { /* 上で更新済み */ }
     else if (!p.ring && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
@@ -289,12 +435,23 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
     ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(st.x, st.y - 6, 30, 0, Math.PI * 2); ctx.stroke();
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
-  for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, now); }
+  for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); }
   for (const p of game.projectiles) drawProjectile(ctx, p);
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = a;
-    if (p.warn) { // 着弾予告の輪（だんだん縮んで着弾）
+    if (p.body) { // 飛んでいく魔物: 回転しながら。重い敵は倒れたあと後半でうすれる
+      const fade = p.landed ? Math.max(0, 1 - Math.max(0, p.lie - 0.4) / 0.6) : 1;
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = 'rgba(0,0,0,.25)'; const hh = Math.max(0, p.y0 - p.y);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y0 + p.size * 0.95, p.size * (1.1 - Math.min(0.5, hh / 400)), p.size * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(p.x, p.y + (p.landed ? p.size * 0.35 : 0)); ctx.rotate(p.rot); ctx.scale(p.face, 1);
+      drawMonster(ctx, p.type, p.size, { walk: 0.6, flash: !p.landed && p.life > p.max - 0.08, swing: p.landed ? -1 : 0.5 });
+      ctx.restore();
+    } else if (p.puff) { // 砂煙
+      ctx.fillStyle = p.color; ctx.globalAlpha = a * 0.7;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1.6 - a * 0.8), 0, Math.PI * 2); ctx.fill();
+    } else if (p.warn) { // 着弾予告の輪（だんだん縮んで着弾）
       ctx.strokeStyle = p.color; ctx.lineWidth = 3; ctx.globalAlpha = 0.9;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.55 + 0.45 * a), 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 0.18; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();

@@ -416,4 +416,21 @@ t('ウェーブ: 修理は休憩中にできる（殴る敵がいない）', () 
 t('鬼: オークが塔を殴る強さは ふつう より弱い', () => {
   assert.ok(DIFFICULTY.oni.atk < 1);
 });
+t('見た目: オークが塔を殴ると振り下ろしの瞬間に smash が出て、倒れた敵には飛ぶ向きがつく', () => {
+  const g = new Game(); g.placeTower(0, 'mage'); const tw = g.towers[0];
+  g.nextSpawn = 0; g.waveStarted = true; g.waveT = 0;
+  const p = g.posAt(0);
+  g.enemies.push({ id: 99, type: 'orc', hp: 1000, maxHp: 1000, dist: 0, spd: 1, x: tw.x, y: tw.y + 20, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: 1 });
+  g.enemies[0].dist = 100; const q = g.posAt(100); tw.x = q.x + 20; tw.y = q.y; let smashes = 0;
+  for (let i = 0; i < 40; i++) { g.update(0.05); smashes += g.events.filter(e => e.type === 'smash').length; g.events.length = 0; g.enemies[0].dist = 100; }
+  assert.ok(smashes >= 1 && smashes <= 3, '周期ごとに1回当たる: ' + smashes);
+  const e = g.enemies[0]; g.damage(e, 99999);
+  const k = g.events.find(x => x.type === 'kill');
+  assert.ok(k && Math.abs(Math.hypot(k.bx, k.by) - 1) < 1e-6, '飛ぶ向きは単位ベクトル');
+});
+t('見た目: 軽い敵ほど遠くへ飛び、重い敵は近い', () => {
+  assert.ok(ENEMIES.wolf.fly.dist > ENEMIES.goblin.fly.dist);
+  assert.ok(ENEMIES.goblin.fly.dist > ENEMIES.orc.fly.dist * 3);
+  assert.ok(ENEMIES.boss.fly.dist <= ENEMIES.orc.fly.dist);
+});
 console.log(`\n${n} tests passed`);

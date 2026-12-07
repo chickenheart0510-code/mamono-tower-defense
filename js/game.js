@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -240,7 +240,8 @@ export class Game {
       this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge);
       this.kills++;
       this.mana = Math.min(STRIKE.manaMax, this.mana + (def.boss ? STRIKE.bossKillRegen : STRIKE.killRegen));
-      this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type });
+      const back = this.posAt(Math.max(0, e.dist - 30)), bl = Math.hypot(back.x - e.x, back.y - e.y) || 1;
+      this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type, bx: (back.x - e.x) / bl, by: (back.y - e.y) / bl, face: e.face });
     }
   }
 
@@ -266,7 +267,7 @@ export class Game {
       const p = this.posAt(0);
       this.enemies.push({
         id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp,
-        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, knockMul: sp[this.nextSpawn].knockMul ?? 1,
+        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: sp[this.nextSpawn].knockMul ?? 1,
       });
       this.nextSpawn++;
     }
@@ -278,6 +279,8 @@ export class Game {
       e.flash = Math.max(0, e.flash - dt);
       const p = this.posAt(e.dist);
       e.x = p.x; e.y = p.y;
+      const ahead = this.posAt(e.dist + 4); // 進む向き（絵が向きを変えるため）
+      if (Math.abs(ahead.x - p.x) > 0.5) e.face = ahead.x > p.x ? 1 : -1;
       if (e.dist > this.maxDist) this.maxDist = Math.min(e.dist, this.pathLength);
       if (e.dist >= this.pathLength) {
         this.lives -= def.leak;
@@ -292,7 +295,17 @@ export class Game {
           const d = Math.hypot(t.x - e.x, t.y - e.y);
           if (d <= nd) { nd = d; near = t; }
         }
-        if (near) this.hurtTower(near, def.atk * (DIFFICULTY[this.difficulty].atk || 1) * dt);
+        if (near) {
+          this.hurtTower(near, def.atk * (DIFFICULTY[this.difficulty].atk || 1) * dt);
+          // 腕を振り下ろす動き。当たる瞬間に smash（塔が揺れ、火花と破片が飛ぶ）
+          const hitAt = def.swing * SWING_HIT, prev = e.swingT;
+          e.target = near; e.swingT += dt;
+          if (prev < hitAt && e.swingT >= hitAt) {
+            near.smashAt = this.time;
+            this.events.push({ type: 'smash', x: near.x, y: near.y, big: !!def.boss, enemy: e.type });
+          }
+          if (e.swingT >= def.swing) e.swingT -= def.swing;
+        } else { e.target = null; e.swingT = 0; }
       }
     }
 
