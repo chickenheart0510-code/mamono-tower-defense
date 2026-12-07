@@ -60,6 +60,10 @@ export const ENEMIES = {
   boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true, atk: 25, atkRange: 120 },
 };
 
+// 後半(fromWave番目以降)のオークは重くて吹き飛びにくく(knock=飛距離の倍率)、1体は柔らかく(hp倍)、そのぶん数を増やす(1/hp倍)。
+// 全体の硬さは変えずに「押し返し続ける」ではなく「その場でまとめてなぎ倒す」形にする
+export const ORC_SWARM = { fromWave: 5, hp: 0.6, knock: 0.3 };
+
 // 塔の耐久。atk を持つ敵(オーク・魔王)だけが、歩きながら射程内の塔を殴る（足は止めない）
 export const TOWER_HP = {
   hp: 250,
@@ -186,12 +190,23 @@ function makeStage(index, diffKey = 'normal') {
     const gap = Math.max(GAP_MIN_ABS, Math.max(WAVE.gapMin, WAVE.gapStart - w * WAVE.gapStep) / D.count);
     const speedMult = (1 + w * WAVE.speedPerWave) * D.speed * F.speed;
     const hpMult = (1 + w * WAVE.hpPerWave + w * w * WAVE.hpQuad) * D.hp * (1 + (D.hpRamp || 0) * w) * def.hpScale * F.hp;
-    for (let i = 0; i < count; i++) spawns.push({ t: start + i * gap, wave: w, rt: i * gap * WAVES.spawnScale, type: def.mix(w, i), hpMult, speedMult });
+    let extra = 0; // 柔らかくした分の追加オーク（端数は持ち越し）
+    for (let i = 0; i < count; i++) {
+      const type = def.mix(w, i), swarm = type === 'orc' && w >= ORC_SWARM.fromWave;
+      const t = start + i * gap, rt = i * gap * WAVES.spawnScale;
+      spawns.push({ t, wave: w, rt, type, hpMult: swarm ? hpMult * ORC_SWARM.hp : hpMult, speedMult, ...(swarm ? { knockMul: ORC_SWARM.knock } : {}) });
+      if (swarm) {
+        extra += 1 / ORC_SWARM.hp - 1;
+        for (; extra >= 1; extra--) spawns.push({ t, wave: w, rt, type, hpMult: hpMult * ORC_SWARM.hp, speedMult, knockMul: ORC_SWARM.knock });
+      }
+    }
   }
   const H = def.horde;
   const hc = D.hordeCount || D.count;
   const hordeCount = Math.round(H.count * hc);
-  for (let i = 0; i < hordeCount; i++) spawns.push({ t: H.t + i * H.gap / hc, wave: 10, rt: i * H.gap / hc * WAVES.spawnScale, type: H.type, hpMult: H.hpMult * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed });
+  const hs = H.type === 'orc' ? ORC_SWARM.hp : 1; // 強敵団体もオークなら柔らかく数を増やす
+  const hordeTotal = Math.round(hordeCount / hs);
+  for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
   spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', hpMult: (D.bossHp || D.hp) * def.bossHp });
   spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
   return { name: def.name, path: def.path, pads: def.pads, spawns, waveCount: 12 };
