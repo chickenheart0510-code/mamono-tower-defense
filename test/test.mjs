@@ -339,6 +339,14 @@ t('吹き飛ばしの手詰まり防止: 続けて飛ばされる敵は飛びに
   const second = 500 - g.knockedDist(e, 100); assert.ok(second < first, '続けると飛距離が減る');
   g.time += 20; const later = 500 - g.knockedDist(e, 100); assert.ok(later > second, '時間がたつと戻る');
 });
+t('後半のオークは柔らかく数が多く吹き飛びにくい（全体の硬さは同じ）', () => {
+  const sp = new Game(0).stage.spawns.filter(x => x.type === 'orc' && x.wave === 8);
+  const hp = sp.reduce((a, x) => a + ENEMIES.orc.hp * x.hpMult, 0);
+  assert.ok(sp.every(x => x.knockMul < 1));
+  const g = new Game(0); const heavy = mkEnemy(g, 0, 0, 500); heavy.knockMul = 0.3;
+  assert.ok(500 - g.knockedDist(heavy, 100) <= 30.01, '重いオークは飛ばない');
+  assert.ok(hp > 0 && sp.length > 20);
+});
 t('雷は切り札: 満タンで雷2発・隕石1発、撃破では回復しない', () => {
   assert.equal(Math.floor(STRIKE.manaMax / STRIKE.bolt.cost), 2);
   assert.equal(Math.floor(STRIKE.manaMax / STRIKE.meteor.cost), 1);

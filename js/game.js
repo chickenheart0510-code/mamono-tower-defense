@@ -166,7 +166,7 @@ export class Game {
   // 吹き飛ばし後の道の位置。続けて飛ばされるほど疲れて飛びにくくなる（入口で永遠に押し戻す手詰まりを防ぐ）
   knockedDist(e, amount) {
     const fatigue = Math.max(0, (e.knockFatigue || 0) - (this.time - (e.knockedAt ?? this.time)) * KNOCK_RESIST.recover);
-    const d = amount / (1 + KNOCK_RESIST.per * fatigue);
+    const d = amount * (e.knockMul ?? 1) / (1 + KNOCK_RESIST.per * fatigue);
     e.knockFatigue = fatigue + 1; e.knockedAt = this.time;
     return Math.max(0, e.dist - d);
   }
@@ -221,7 +221,7 @@ export class Game {
     for (const e of this.enemies.slice()) {
       const def = ENEMIES[e.type];
       this.events.push({ type: 'ultHit', x: e.x, y: e.y });
-      const kb = ULTIMATE.knock;
+      const kb = ULTIMATE.knock * (e.knockMul ?? 1);
       const q = this.posAt(Math.max(0, e.dist - kb));
       this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: kb, tower: 'ult' });
       e.dist = Math.max(0, e.dist - kb);
@@ -266,7 +266,7 @@ export class Game {
       const p = this.posAt(0);
       this.enemies.push({
         id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp,
-        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0,
+        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, knockMul: sp[this.nextSpawn].knockMul ?? 1,
       });
       this.nextSpawn++;
     }
