@@ -31,6 +31,18 @@ function drawPad(ctx, x, y, hover, canBuild) {
   ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
 }
 
+// チュートリアル: 押す場所を光らせる（ふくらむ輪と、上下にはねる矢印）
+function drawHintRing(ctx, x, y, now) {
+  const k = (Math.sin(now * 6) + 1) / 2;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,230,80,${0.6 + k * 0.4})`; ctx.lineWidth = 4; ctx.shadowColor = '#ffd84a'; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.arc(x, y, 26 + k * 8, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#ffd84a';
+  const ay = y - 56 - k * 8;
+  ctx.beginPath(); ctx.moveTo(x, ay + 18); ctx.lineTo(x - 11, ay); ctx.lineTo(x + 11, ay); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
 function drawRepairBar(ctx, t, game) {
   const ty = t.y - towerTop(t, t.lv || 1) - 8;
   if (t.repairing > 0) { // 修理中: 進み具合のバー
@@ -587,6 +599,7 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
     ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(st.x, st.y - 6, 30, 0, Math.PI * 2); ctx.stroke();
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
+  if (ui.hintPad >= 0 && game.pads[ui.hintPad]) drawHintRing(ctx, game.pads[ui.hintPad][0], game.pads[ui.hintPad][1], now);
   for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); }
   for (const p of game.projectiles) drawProjectile(ctx, p);
   for (const p of particles) {

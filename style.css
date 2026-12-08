@@ -54,3 +54,16 @@ canvas{touch-action:none}
 #callwave{position:absolute;z-index:4;top:12%;left:50%;transform:translateX(-50%);min-height:52px;padding:8px 18px;font-size:clamp(14px,2.4vw,20px);font-weight:bold;border-color:#ffd84a;background:rgba(60,40,0,.92);animation:p .6s infinite alternate}
 #callwave[hidden]{display:none}
 #callwave small{display:block;font-weight:normal;font-size:.8em}
+
+/* チュートリアルの短い説明と、押す場所の光（art.js の輪とあわせて使う） */
+#hint{position:absolute;z-index:4;top:12%;left:50%;transform:translateX(-50%);max-width:80%;padding:8px 16px;border:2px solid #ffd84a;border-radius:10px;background:rgba(20,20,30,.9);font-size:clamp(13px,2.2vw,19px);font-weight:bold;text-align:center;pointer-events:none}
+#hint[hidden]{display:none}
+button.glow{border-color:#ffd84a;box-shadow:0 0 0 3px rgba(255,216,74,.6),0 0 18px #ffd84a;animation:p .5s infinite alternate}
+
+/* 会話の枠（画面の下。タップで次へ、スキップあり） */
+#dialog{position:absolute;z-index:8;left:2%;right:2%;bottom:2%;min-height:22%;box-sizing:border-box;padding:10px 16px 14px;border:3px solid #ccc;border-radius:12px;background:rgba(10,10,25,.94);cursor:pointer}
+#dialog[hidden]{display:none}
+#dlg-who{font-weight:bold;font-size:clamp(13px,2.2vw,19px);margin-bottom:4px}
+#dlg-text{font-size:clamp(14px,2.6vw,22px);line-height:1.5;min-height:3em;white-space:pre-wrap}
+#dlg-next{position:absolute;right:14px;bottom:6px;font-size:clamp(10px,1.6vw,13px);color:#aaa;animation:p .8s infinite alternate}
+#dlg-skip{position:absolute;right:10px;top:-2px;transform:translateY(-100%);font-size:clamp(11px,1.8vw,15px);padding:4px 10px}

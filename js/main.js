@@ -1,6 +1,8 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, STAGES, STAGE_COUNT, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
-import { Game } from './game.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
+import { storyFor, SPEAKERS } from './story.js';
+import { tutorialHint } from './tutorial.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
 
@@ -10,19 +12,22 @@ const SAVE_KEY = 'mamono-td-save-v1';
 
 let save = { cleared: 0 }; // 持ち越すのは「どのステージまで遊べるか」だけ。強さは毎回同じところから始まる
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* 壊れたセーブは無視 */ }
+migrateSave(save);
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
 let selPad = -1; // 強化・売却パネルを開いている塔の置き場
 let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal', stageIndex = 0;
-const unlocked = () => Math.min(STAGE_COUNT, (save.cleared || 0) + 1); // 遊べるステージ数
+const unlocked = () => Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
+let dialogOpen = false; // 会話中はゲームを止める
 
 function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
-  game = new Game(stageIndex, difficulty);
+  game = newCampaignGame(stageIndex, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
   $('pause').textContent = '⏸';
+  playDialog(storyFor(campaignId(stageIndex), 'before'));
 }
 
 function showTitle() {
@@ -32,24 +37,51 @@ function showTitle() {
   const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>残りライフ ${game.lives}</div>${reach}`
     : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>塔を強化しながらもう一度！</div>${reach}`
     : '<h1>魔物の大群を吹き飛ばせ</h1>';
-  const stages = STAGES.map((st, i) => {
+  const stages = CAMPAIGN_NAMES.map((name, i) => {
     const ok = i < unlocked();
-    return `<button data-stage="${i}" class="${i === stageIndex ? 'sel' : ''}" ${ok ? '' : 'disabled'}>${ok ? st.name : '🔒 ???'}</button>`;
+    return `<button data-stage="${i}" class="${i === stageIndex ? 'sel' : ''}" ${ok ? '' : 'disabled'}>${ok ? name : '🔒 ???'}</button>`;
   }).join('');
-  ov.innerHTML = `${result}<div class="stages">${stages}</div><div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
+  const diffs = isTutorial(stageIndex)
+    ? '<div>チュートリアルは難しさなし。だれでもクリアできるよ</div><div class="diffs"><button data-go="1">はじめる</button></div>'
+    : `<div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
+  ov.innerHTML = `${result}<div class="stages">${stages}</div>${diffs}`;
+  ov.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start());
   // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
   ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; start(); });
   ov.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => { stageIndex = +b.dataset.stage; showTitle(); });
 }
 
+// 会話の枠。タップで次へ、スキップで全部飛ばす。終わったら done を呼ぶ（会話中はゲームが止まる）
+const dlg = $('dialog');
+let dlgState = null;
+function playDialog(lines, done) {
+  if (!lines.length) { if (done) done(); return; }
+  dlgState = { lines, i: 0, done };
+  dialogOpen = true; dlg.hidden = false; showLine();
+}
+function showLine() {
+  const [who, text] = dlgState.lines[dlgState.i];
+  $('dlg-who').textContent = who; $('dlg-who').style.color = SPEAKERS[who] || '#fff';
+  dlg.style.borderColor = SPEAKERS[who] || '#ccc';
+  $('dlg-text').textContent = '「' + text + '」';
+}
+function endDialog() {
+  const d = dlgState; dlgState = null; dialogOpen = false; dlg.hidden = true;
+  if (d && d.done) d.done();
+}
+dlg.onclick = () => { if (!dlgState) return; if (++dlgState.i >= dlgState.lines.length) endDialog(); else showLine(); };
+$('dlg-skip').onclick = e => { e.stopPropagation(); endDialog(); };
+addEventListener('keydown', e => { if (dlgState && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); dlg.onclick(); } });
+['pointerdown', 'pointerup'].forEach(n => dlg.addEventListener(n, e => e.stopPropagation()));
+
 // タワー選択ボタン
 document.querySelectorAll('.tw').forEach(b => {
   const d = TOWERS[b.dataset.t];
   b.innerHTML = `${d.name}<br>${d.cost}G<br><small>${d.desc}</small>`;
-  b.onclick = () => { selected = b.dataset.t; };
+  b.onclick = () => { if (!dialogOpen) selected = b.dataset.t; };
 });
-$('callwave').onclick = () => game && game.callNextWave();
-$('ult').onclick = () => game && game.castUltimate();
+$('callwave').onclick = () => game && !dialogOpen && game.callNextWave();
+$('ult').onclick = () => game && !dialogOpen && game.castUltimate();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent = '×' + speed; };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
 const fsEl = document.documentElement;
@@ -87,7 +119,7 @@ const canvasPos = ev => {
 let hold = null;
 canvas.addEventListener('pointerdown', e => {
   hoverPad = padAt(e);
-  if (!game || game.state !== 'playing' || paused) return;
+  if (!game || game.state !== 'playing' || paused || dialogOpen) return;
   const wasOpen = selPad >= 0; selPad = -1;
   if (hoverPad >= 0) {
     if (game.towers.some(t => t.pad === hoverPad)) selPad = hoverPad; // 置いてある塔をタップ＝強化・売る・修理のパネル
@@ -144,15 +176,21 @@ let last = performance.now();
 function frame(nowMs) {
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
   if (game) {
-    if (!paused && !portrait() && game.state === 'playing') {
+    if (!paused && !dialogOpen && !portrait() && game.state === 'playing') {
       for (let i = 0; i < speed; i++) game.update(dt);
     }
     for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); }
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
     updatePanel();
-    art.render(ctx, game, { hoverPad, selected, selPad, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
+    const hint = dialogOpen ? null : tutorialHint(game, { selected, selPad });
+    art.render(ctx, game, { hoverPad, selected, selPad, hintPad: hint && hint.pad != null ? hint.pad : -1, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
 
+    const hintEl = $('hint');
+    hintEl.hidden = !hint; if (hint) hintEl.textContent = hint.text;
+    document.querySelectorAll('.tw').forEach(b => b.classList.toggle('glow', !!hint && hint.button === b.dataset.t));
+    $('tp-up').classList.toggle('glow', !!hint && hint.button === 'up');
+    $('tp-fix').classList.toggle('glow', !!hint && hint.button === 'fix');
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
     $('lives').textContent = `❤ ${game.lives}`;
     const shown = Math.min(game.wave + 1, game.waveCount);
@@ -171,18 +209,19 @@ function frame(nowMs) {
     if (game.state !== 'playing' && !rewarded) {
       rewarded = true;
       if (game.state === 'won') {
-        save.cleared = Math.max(save.cleared || 0, game.stageIndex + 1);
-        stageIndex = Math.min(game.stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
+        save.cleared = Math.max(save.cleared || 0, stageIndex + 1);
         persist();
-      }
-      setTimeout(showTitle, 800);
+        const id = campaignId(stageIndex);
+        stageIndex = Math.min(stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
+        setTimeout(() => playDialog(storyFor(id, 'after'), showTitle), 800); // クリア後の会話→結果画面
+      } else setTimeout(showTitle, 800);
     }
   }
   requestAnimationFrame(frame);
 }
 
 // テスト・デバッグ用に公開
-window.__td = { get game() { return game; }, start, save, setDifficulty: k => { difficulty = k; } };
+window.__td = { get game() { return game; }, start, get dialogOpen() { return dialogOpen; }, setStage: i => { stageIndex = i; }, save, setDifficulty: k => { difficulty = k; } };
 
 showTitle();
 requestAnimationFrame(frame);

@@ -433,4 +433,67 @@ t('見た目: 軽い敵ほど遠くへ飛び、重い敵は近い', () => {
   assert.ok(ENEMIES.goblin.fly.dist > ENEMIES.orc.fly.dist * 3);
   assert.ok(ENEMIES.boss.fly.dist <= ENEMIES.orc.fly.dist);
 });
+
+// ---- チュートリアルとストーリー ----
+import { CAMPAIGN, TUTORIAL_DEFS, STAGE_DEFS as SD } from '../js/config.js';
+import { STORY, SPEAKERS, storyFor } from '../js/story.js';
+import { newCampaignGame, migrateSave, isTutorial } from '../js/campaign.js';
+import { tutorialHint } from '../js/tutorial.js';
+t('キャンペーン: チュートリアル2つ→ステージ1〜3、どれも会話の前後がある', () => {
+  assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', 'stage1', 'stage2', 'stage3']);
+  assert.equal(CAMPAIGN.filter(c => c.tutorial != null).length, TUTORIAL_DEFS.length);
+  for (const c of CAMPAIGN) for (const w of ['before', 'after']) {
+    const lines = storyFor(c.id, w);
+    assert.ok(lines.length >= 1 && lines.length <= 3, `${c.id}.${w}`);
+    for (const [who, text] of lines) assert.ok(SPEAKERS[who] && text, `${c.id}.${w} ${who}`);
+  }
+  assert.deepEqual(storyFor('nothing', 'before'), []);
+  assert.equal(STORY.tutorial2.after.length, 2);
+});
+t('チュートリアル1: ゴブリンだけで少なめ、難しさは選べず誰でもクリアできる', () => {
+  const g = newCampaignGame(0, 'oni');
+  assert.equal(g.difficulty, 'normal');
+  assert.ok(g.stage.spawns.every(s => s.type === 'goblin'));
+  assert.ok(g.stage.spawns.length <= 20);
+  const idle = newCampaignGame(0); run(idle, 400);
+  assert.equal(idle.state, 'won', '塔を置かなくても負けない');
+  const g2 = newCampaignGame(0); g2.placeTower(2, 'archer'); run(g2, 400);
+  assert.equal(g2.state, 'won'); assert.equal(g2.leaked, 0);
+});
+t('チュートリアル2: オークが塔を殴って傷つけ、修理と強化ができてクリアできる', () => {
+  const g = newCampaignGame(1);
+  assert.ok(g.stage.spawns.some(s => s.type === 'orc'));
+  g.placeTower(2, 'archer'); g.placeTower(4, 'archer');
+  let hurt = false, fixed = false;
+  for (let i = 0; i < 20000 && g.state === 'playing'; i++) {
+    g.update(0.05);
+    if (g.towers.some(x => x.hp < x.maxHp)) hurt = true;
+    for (const tw of g.towers) if (tw.hp < tw.maxHp && g.repairTower(tw.pad)) fixed = true;
+    if (g.towers[0].lv < 2) g.upgradeTower(g.towers[0].pad);
+  }
+  assert.ok(hurt, '塔が傷む'); assert.ok(fixed, '修理できる'); assert.ok(g.towers[0].lv >= 2, '強化できる');
+  assert.equal(g.state, 'won');
+});
+t('チュートリアルのガイド: 置く→（修理）→強化の順に、光らせる場所を出す', () => {
+  const g = newCampaignGame(0), ui = { selected: 'mage', selPad: -1 };
+  assert.equal(tutorialHint(g, ui).button, 'archer');
+  ui.selected = 'archer'; assert.equal(tutorialHint(g, ui).pad, 2);
+  g.placeTower(2, 'archer'); assert.equal(tutorialHint(g, ui).pad, 4);
+  assert.equal(tutorialHint(new Game(), ui), null, '通常ステージはガイドなし');
+  const r = newCampaignGame(1); r.placeTower(2, 'archer'); r.placeTower(4, 'archer');
+  const tw = r.towers[0]; tw.hp = 100;
+  assert.equal(tutorialHint(r, ui).pad, 2, '傷んだ塔を光らせる');
+  ui.selPad = 2; assert.equal(tutorialHint(r, ui).button, 'fix');
+  tw.lastHit = r.time; assert.ok(!tutorialHint(r, ui).button, '殴られている間は待つ');
+  tw.hp = tw.maxHp; tw.lastHit = -99; ui.selPad = -1;
+  assert.ok(tutorialHint(r, ui).pad >= 0, '強化する塔を光らせる');
+  ui.selPad = 2; assert.equal(tutorialHint(r, ui).button, 'up');
+});
+t('セーブ移行: 古いセーブはチュートリアル分ずれる / 新規はそのまま', () => {
+  assert.equal(migrateSave({ cleared: 2 }).cleared, 4);
+  assert.equal(migrateSave({}).cleared, 0);
+  const s = migrateSave({ cleared: 3, ver: 2 }); assert.equal(s.cleared, 3);
+  assert.ok(isTutorial(0) && isTutorial(1) && !isTutorial(2));
+  assert.equal(newCampaignGame(2).stage.name, SD[0].name);
+});
 console.log(`\n${n} tests passed`);
