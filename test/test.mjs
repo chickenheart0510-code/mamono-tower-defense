@@ -442,7 +442,7 @@ import { tutorialHint } from '../js/tutorial.js';
 t('キャンペーン: チュートリアル2つ→ステージ1〜3、どれも会話の前後がある', () => {
   assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', 'stage1', 'stage2', 'stage3']);
   assert.equal(CAMPAIGN.filter(c => c.tutorial != null).length, TUTORIAL_DEFS.length);
-  for (const c of CAMPAIGN) for (const w of ['after']) {
+  for (const c of CAMPAIGN) for (const w of ['before', 'after']) {
     const lines = storyFor(c.id, w);
     assert.ok(lines.length >= 1 && lines.length <= 3, `${c.id}.${w}`);
     for (const [who, text] of lines) assert.ok(SPEAKERS[who] && text, `${c.id}.${w} ${who}`);
