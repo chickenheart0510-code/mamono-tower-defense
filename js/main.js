@@ -1,7 +1,7 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
-import { storyFor, SPEAKERS } from './story.js';
+import { STORY, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -19,11 +19,15 @@ let selPad = -1; // 強化・売却パネルを開いている塔の置き場
 let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal', stageIndex = 0;
 const unlocked = () => Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
 let dialogOpen = false; // 会話中はゲームを止める
+let cut = null; // クリア後の魔王登場シーン {t, done}。ゲーム画面で魔王が歩く間、操作はできない
+const fadeEl = $('fade');
+const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}s` : 'none'; fadeEl.style.opacity = on ? '1' : '0'; };
 
 function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
   game = newCampaignGame(stageIndex, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
+  cut = null; setFade(false);
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
   $('pause').textContent = '⏸';
@@ -172,6 +176,16 @@ function updatePanel() {
 
 const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
 
+let afterCut = null;
+// 魔王が道の入口から歩いてきて止まる（ゲーム画面の上に描く）。止まって少し間を置いたら会話へ
+function drawCutBoss() {
+  const C = CUTSCENE, k = Math.min(1, cut.t / C.walkTime), ease = 1 - (1 - k) * (1 - k); // 最初は速く、だんだんゆっくり止まる
+  const d = ease * C.walkTo * game.pathLength, p = game.posAt(d), q = game.posAt(d + 2);
+  const walk = k < 1 ? cut.t * 3.2 : 0;
+  art.drawCutsceneBoss(ctx, p.x, p.y, walk, Math.min(1, cut.t / C.appear), q.x >= p.x ? 1 : -1);
+  if (cut.t >= C.walkTime + C.hold) { cut = null; afterCut(); }
+}
+
 let last = performance.now();
 function frame(nowMs) {
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
@@ -183,9 +197,11 @@ function frame(nowMs) {
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
     updatePanel();
-    const hint = dialogOpen ? null : tutorialHint(game, { selected, selPad });
+    if (cut) cut.t = (nowMs - cut.t0) / 1000; // 実際の経過時間で進める
+    const hint = dialogOpen || cut ? null : tutorialHint(game, { selected, selPad });
     art.render(ctx, game, { hoverPad, selected, selPad, hintPad: hint && hint.pad != null ? hint.pad : -1, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
 
+    if (cut) drawCutBoss();
     const hintEl = $('hint');
     hintEl.hidden = !hint; if (hint) hintEl.textContent = hint.text;
     document.querySelectorAll('.tw').forEach(b => b.classList.toggle('glow', !!hint && hint.button === b.dataset.t));
@@ -197,7 +213,7 @@ function frame(nowMs) {
     const next = !game.waveStarted ? `開始まで ${Math.max(0, Math.ceil(-game.waveT))}秒` : game.resting ? `次の波まで ${Math.ceil(game.restLeft)}秒` : '戦闘中';
     $('timer').textContent = `WAVE ${game.resting ? Math.min(game.wave + 2, game.waveCount) : shown} / ${game.waveCount}　${next}`;
     const cw = $('callwave');
-    cw.hidden = !(game.resting && game.state === 'playing');
+    cw.hidden = !(game.resting && game.state === 'playing') || !!game.tutorial; // チュートリアル中は説明と重なるので隠す
     if (!cw.hidden) cw.innerHTML = `次の波を呼ぶ<small>+${Math.floor(game.restLeft * WAVES.bonusPerSec)}G</small>`;
     $('mana').style.width = (game.mana / STRIKE.manaMax * 100) + '%';
     $('gauge').style.width = (game.gauge / 100 * 100) + '%';
@@ -213,7 +229,12 @@ function frame(nowMs) {
         persist();
         const id = campaignId(stageIndex);
         stageIndex = Math.min(stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
-        setTimeout(() => playDialog(storyFor(id, 'after'), showTitle), 800); // クリア後の会話→結果画面
+        const sd = STORY[id] || {};
+        const after = () => playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showTitle); // クリア後の会話（→暗転→会話）→結果画面
+        const darkScene = () => { setFade(true); setTimeout(() => playDialog(sd.afterDark, () => { setFade(false); showTitle(); }), CUTSCENE.fade * 1000 + 300); };
+        if (sd.bossAppears) setTimeout(() => { cut = { t: 0, t0: performance.now() }; }, 800); // 魔王が道の奥に姿を見せてから会話
+        else setTimeout(after, 800);
+        afterCut = after;
       } else setTimeout(showTitle, 800);
     }
   }

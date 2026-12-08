@@ -577,6 +577,17 @@ export function updateEffects(dt) {
   flash = Math.max(0, flash - dt); shake = Math.max(0, shake - dt);
 }
 
+// チュートリアル2のあと、道の奥に姿を見せる魔王（歩いて止まる）。alpha=現れる濃さ、face=向き
+export function drawCutsceneBoss(ctx, x, y, walk, alpha, face = 1) {
+  const s = ENEMIES.boss.size;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(x, y + s * 0.95, s * 1.1, s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, y); ctx.scale(face, 1);
+  drawMonster(ctx, 'boss', s, { walk, flash: false, swing: -1 });
+  ctx.restore();
+}
+
 export function clearEffects() { shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}

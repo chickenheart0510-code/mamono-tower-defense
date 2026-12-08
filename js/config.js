@@ -247,6 +247,9 @@ function makeTutorial(index) {
 export const TUTORIAL_COUNT = TUTORIAL_DEFS.length;
 export const tutorialFor = i => makeTutorial(Math.min(Math.max(0, i), TUTORIAL_COUNT - 1));
 
+// チュートリアル2のあとの魔王の登場。walkTime秒かけて道の入口から全長のwalkTo割まで歩いて止まる（だんだん遅くなる）。fade=画面が暗くなる秒数、hold=止まってから会話までの間
+export const CUTSCENE = { walkTime: 4, walkTo: 0.18, appear: 0.8, hold: 0.8, fade: 1.2 };
+
 // 遊ぶ順番（キャンペーン）。ステージを増やすときは、STAGE_DEFS に足してここに { id, stage: 番号 } を1行足し、会話は js/story.js に同じ id で足す。
 // tutorial=TUTORIAL_DEFS の番号 / stage=STAGE_DEFS の番号。チュートリアルは難しさを選ばない
 export const CAMPAIGN = [

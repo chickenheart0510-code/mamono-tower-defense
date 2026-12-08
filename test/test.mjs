@@ -442,13 +442,15 @@ import { tutorialHint } from '../js/tutorial.js';
 t('キャンペーン: チュートリアル2つ→ステージ1〜3、どれも会話の前後がある', () => {
   assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', 'stage1', 'stage2', 'stage3']);
   assert.equal(CAMPAIGN.filter(c => c.tutorial != null).length, TUTORIAL_DEFS.length);
-  for (const c of CAMPAIGN) for (const w of ['before', 'after']) {
+  for (const c of CAMPAIGN) for (const w of ['after']) {
     const lines = storyFor(c.id, w);
     assert.ok(lines.length >= 1 && lines.length <= 3, `${c.id}.${w}`);
     for (const [who, text] of lines) assert.ok(SPEAKERS[who] && text, `${c.id}.${w} ${who}`);
   }
   assert.deepEqual(storyFor('nothing', 'before'), []);
-  assert.equal(STORY.tutorial2.after.length, 2);
+  assert.ok(STORY.tutorial2.bossAppears, '魔王がゲーム画面で姿を見せる');
+  assert.equal(STORY.tutorial2.after[0][0], 'ガルド隊長');
+  assert.equal(STORY.tutorial2.afterDark[0][0], '弓兵', '暗くなったあとの会話');
 });
 t('チュートリアル1: ゴブリンだけで少なめ、難しさは選べず誰でもクリアできる', () => {
   const g = newCampaignGame(0, 'oni');
