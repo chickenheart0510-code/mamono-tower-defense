@@ -220,6 +220,44 @@ export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));
 export const stageFor = (i, diffKey = 'normal') => makeStage(Math.min(Math.max(0, i), STAGE_COUNT - 1), diffKey);
 
+// チュートリアル。難しさ選択なし・誰でもクリアできる強さ。道と置き場はステージ1と同じ。
+// waves=波ごとの敵 [種類, 数]、gap=出現の間隔、hp=敵の硬さ、atkMul=オークが塔を殴る強さ（修理を体験できるよう強め）
+// startGold/lives=最初のお金とライフ（多め）、rest=休憩秒数、firstDelay=最初の敵が来るまで、guide=js/tutorial.js のガイドの種類
+export const TUTORIAL_DEFS = [
+  { name: 'チュートリアル1 塔を置こう', guide: 'place', path: PATH, pads: PADS, startGold: 175, lives: 30, rest: 12, firstDelay: 14,
+    hp: 0.8, gap: 2.2, waves: [[['goblin', 4]], [['goblin', 6]], [['goblin', 8]]] },
+  { name: 'チュートリアル2 修理と強化', guide: 'repair', path: PATH, pads: PADS, startGold: 260, lives: 30, rest: 14, firstDelay: 14,
+    hp: 0.7, gap: 2.4, atkMul: 14, waves: [[['goblin', 2], ['orc', 1]], [['goblin', 3], ['orc', 2]], [['goblin', 4], ['orc', 2]]] },
+];
+
+function makeTutorial(index) {
+  const def = TUTORIAL_DEFS[index], spawns = [];
+  def.waves.forEach((groups, w) => {
+    const list = [];
+    for (const [type, n] of groups) for (let k = 0; k < n; k++) list.push(type);
+    // ゴブリンとオークを交互に混ぜる
+    list.sort((a, b) => (a === 'orc') - (b === 'orc'));
+    const mixed = [], orcs = list.filter(x => x === 'orc'), rest = list.filter(x => x !== 'orc');
+    while (rest.length || orcs.length) { if (rest.length) mixed.push(rest.shift()); if (rest.length) mixed.push(rest.shift()); if (orcs.length) mixed.push(orcs.shift()); }
+    mixed.forEach((type, i) => spawns.push({ t: w * 30 + i * def.gap, wave: w, rt: i * def.gap, type, hpMult: def.hp, speedMult: 1 }));
+  });
+  return { name: def.name, path: def.path, pads: def.pads, spawns, waveCount: def.waves.length, tutorial: def.guide,
+    startGold: def.startGold, lives: def.lives, rest: def.rest, firstDelay: def.firstDelay, atkMul: def.atkMul || 1 };
+}
+export const TUTORIAL_COUNT = TUTORIAL_DEFS.length;
+export const tutorialFor = i => makeTutorial(Math.min(Math.max(0, i), TUTORIAL_COUNT - 1));
+
+// 遊ぶ順番（キャンペーン）。ステージを増やすときは、STAGE_DEFS に足してここに { id, stage: 番号 } を1行足し、会話は js/story.js に同じ id で足す。
+// tutorial=TUTORIAL_DEFS の番号 / stage=STAGE_DEFS の番号。チュートリアルは難しさを選ばない
+export const CAMPAIGN = [
+  { id: 'tutorial1', tutorial: 0 },
+  { id: 'tutorial2', tutorial: 1 },
+  { id: 'stage1', stage: 0 },
+  { id: 'stage2', stage: 1 },
+  { id: 'stage3', stage: 2 },
+];
+export const CAMPAIGN_NAMES = CAMPAIGN.map(c => (c.tutorial != null ? TUTORIAL_DEFS[c.tutorial].name : STAGE_DEFS[c.stage].name));
+
 // 音（すべてプログラムで合成。ファイルは使わない）
 export const SOUND = {
   volume: 0.5,          // 全体音量

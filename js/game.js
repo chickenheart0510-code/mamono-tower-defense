@@ -29,10 +29,11 @@ export const PATH_LENGTH = stage1Path.length;
 export const posAt = stage1Path.posAt; // ステージ1の道（テスト用）
 
 export class Game {
-  constructor(stageIndex = 0, difficulty = 'normal') {
+  constructor(stageIndex = 0, difficulty = 'normal', stage = null) { // stage=作り済みのステージ（チュートリアル用）
     this.difficulty = difficulty;
     this.stageIndex = stageIndex;
-    this.stage = stageFor(stageIndex, difficulty);
+    this.stage = stage || stageFor(stageIndex, difficulty);
+    this.tutorial = this.stage.tutorial || null;
     this.pads = this.stage.pads;
     const road = makePath(this.stage.path);
     this.posAt = road.posAt;
@@ -40,8 +41,8 @@ export class Game {
     this.maxDist = 0; // 敵が道のどこまで来たか（最大の進行距離）
     this.state = 'playing'; // playing | won | lost
     this.time = 0;
-    this.gold = START.gold + (DIFFICULTY[difficulty].startGold || 0);
-    this.lives = START.lives;
+    this.gold = (this.stage.startGold ?? START.gold) + (DIFFICULTY[difficulty].startGold || 0);
+    this.lives = this.stage.lives ?? START.lives;
     this.gauge = 0;
     this.enemies = [];
     this.towers = []; // {type,pad,x,y,cd}
@@ -55,7 +56,7 @@ export class Game {
     this.strikes = []; // 着弾待ちの雷・隕石
     this.leaked = 0;   // ゴールまで抜けた敵の数
     this.wave = 0;          // 今の（または次の）ウェーブ番号(0始まり)
-    this.waveT = -WAVES.firstDelay; // 今のウェーブが始まってからの秒数（負=開始待ち）
+    this.waveT = -(this.stage.firstDelay ?? WAVES.firstDelay); // 今のウェーブが始まってからの秒数（負=開始待ち）
     this.resting = false;   // 休憩中か
     this.restLeft = 0;
     this.waveStarted = false;
@@ -296,7 +297,7 @@ export class Game {
           if (d <= nd) { nd = d; near = t; }
         }
         if (near) {
-          this.hurtTower(near, def.atk * (DIFFICULTY[this.difficulty].atk || 1) * dt);
+          this.hurtTower(near, def.atk * (DIFFICULTY[this.difficulty].atk || 1) * (this.stage.atkMul ?? 1) * dt);
           // 腕を振り下ろす動き。当たる瞬間に smash（塔が揺れ、火花と破片が飛ぶ）
           const hitAt = def.swing * SWING_HIT, prev = e.swingT;
           e.target = near; e.swingT += dt;
@@ -355,7 +356,7 @@ export class Game {
     else if (this.nextSpawn >= sp.length && this.enemies.length === 0) this.state = 'won';
     else if (!this.resting && this.waveStarted && this.enemies.length === 0 && (this.nextSpawn >= sp.length || sp[this.nextSpawn].wave !== this.wave)) {
       // この波の敵が全員いなくなった（倒した・抜けた）→ 休憩
-      this.resting = true; this.restLeft = WAVES.rest;
+      this.resting = true; this.restLeft = this.stage.rest ?? WAVES.rest;
       this.events.push({ type: 'waveClear', wave: this.wave + 1 });
     }
   }
