@@ -67,3 +67,7 @@ button.glow{border-color:#ffd84a;box-shadow:0 0 0 3px rgba(255,216,74,.6),0 0 18
 #dlg-text{font-size:clamp(14px,2.6vw,22px);line-height:1.5;min-height:3em;white-space:pre-wrap}
 #dlg-next{position:absolute;right:14px;bottom:6px;font-size:clamp(10px,1.6vw,13px);color:#aaa;animation:p .8s infinite alternate}
 #dlg-skip{position:absolute;right:10px;top:-2px;transform:translateY(-100%);font-size:clamp(11px,1.8vw,15px);padding:4px 10px}
+
+/* クリア後の暗転（会話の枠より下、結果画面より下） */
+#fade{position:absolute;inset:0;z-index:7;background:#000;opacity:0;pointer-events:none}
+#overlay{z-index:9}
