@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, AIR_ALT, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -35,9 +35,9 @@ export class Game {
     this.stage = stage || stageFor(stageIndex, difficulty);
     this.tutorial = this.stage.tutorial || null;
     this.pads = this.stage.pads;
-    const road = makePath(this.stage.path);
-    this.posAt = road.posAt;
-    this.pathLength = road.length;
+    this.roads = (this.stage.paths || [this.stage.path]).map(makePath); // 道が2本以上のステージは敵が lane ごとの道を歩く
+    this.posAt = this.roads[0].posAt;
+    this.pathLength = this.roads[0].length;
     this.maxDist = 0; // 敵が道のどこまで来たか（最大の進行距離）
     this.state = 'playing'; // playing | won | lost
     this.time = 0;
@@ -61,6 +61,11 @@ export class Game {
     this.restLeft = 0;
     this.waveStarted = false;
   }
+
+  // 敵 e が lane の道で距離 d 進んだ所
+  posOn(e, d) { return this.roads[e.lane || 0].posAt(d); }
+  // 塔 type が敵 e を撃てるか（空の敵は弓兵の塔だけ）
+  canHit(type, e) { return !ENEMIES[e.type].air || type === 'archer'; }
 
   // 塔の種類ごとの実効値。強化するほど爆発・吹き飛ばし・攻撃が育つ（魔法の塔は特に大きく育つ）
   towerStats(type, lv = 1) {
@@ -171,6 +176,8 @@ export class Game {
     e.knockFatigue = fatigue + 1; e.knockedAt = this.time;
     return Math.max(0, e.dist - d);
   }
+  // 敵が道を歩いた割合（0〜1）
+  progress(e) { return Math.min(1, e.dist / this.roads[e.lane || 0].length); }
 
   // 天罰タップ。kind='bolt'|'meteor'。魔力が足りなければ撃てない。着弾は delay 秒後（その時いる敵が対象）
   castStrike(x, y, kind = 'bolt') {
@@ -192,7 +199,7 @@ export class Game {
       const boss = !!ENEMIES[e.type].boss;
       if (!boss) {
         const to = this.knockedDist(e, kb);
-        const q = this.posAt(to);
+        const q = this.posOn(e, to);
         this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: 'strike' });
         e.dist = to;
       }
@@ -223,7 +230,7 @@ export class Game {
       const def = ENEMIES[e.type];
       this.events.push({ type: 'ultHit', x: e.x, y: e.y });
       const kb = ULTIMATE.knock * (e.knockMul ?? 1);
-      const q = this.posAt(Math.max(0, e.dist - kb));
+      const q = this.posOn(e, Math.max(0, e.dist - kb));
       this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: kb, tower: 'ult' });
       e.dist = Math.max(0, e.dist - kb);
       this.damage(e, def.boss ? ULTIMATE.bossDamage : ULTIMATE.damage, true);
@@ -241,8 +248,8 @@ export class Game {
       this.gauge = Math.min(ULTIMATE.max, this.gauge + def.gauge);
       this.kills++;
       this.mana = Math.min(STRIKE.manaMax, this.mana + (def.boss ? STRIKE.bossKillRegen : STRIKE.killRegen));
-      const back = this.posAt(Math.max(0, e.dist - 30)), bl = Math.hypot(back.x - e.x, back.y - e.y) || 1;
-      this.events.push({ type: 'kill', x: e.x, y: e.y, enemy: e.type, bx: (back.x - e.x) / bl, by: (back.y - e.y) / bl, face: e.face });
+      const back = this.posOn(e, Math.max(0, e.dist - 30)), bl = Math.hypot(back.x - e.x, back.y - e.y) || 1;
+      this.events.push({ type: 'kill', x: e.x, y: e.y - (def.air ? AIR_ALT : 0), enemy: e.type, bx: (back.x - e.x) / bl, by: (back.y - e.y) / bl, face: e.face });
     }
   }
 
@@ -265,10 +272,10 @@ export class Game {
     while (!this.resting && this.waveStarted && this.nextSpawn < sp.length && sp[this.nextSpawn].wave === this.wave && sp[this.nextSpawn].rt <= this.waveT) {
       const def = ENEMIES[sp[this.nextSpawn].type];
       const hp = def.hp * (sp[this.nextSpawn].hpMult || 1);
-      const p = this.posAt(0);
+      const lane = sp[this.nextSpawn].lane || 0, p = this.roads[lane].posAt(0);
       this.enemies.push({
-        id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp,
-        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: sp[this.nextSpawn].knockMul ?? 1,
+        id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp, lane,
+        dist: 0, spd: sp[this.nextSpawn].speedMult || 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: sp[this.nextSpawn].knockMul ?? def.knockMul ?? 1,
       });
       this.nextSpawn++;
     }
@@ -278,12 +285,12 @@ export class Game {
       const m = this.time < e.slowUntil ? e.slow : 1;
       e.dist += def.speed * (e.spd || 1) * m * dt;
       e.flash = Math.max(0, e.flash - dt);
-      const p = this.posAt(e.dist);
+      const p = this.posOn(e, e.dist);
       e.x = p.x; e.y = p.y;
-      const ahead = this.posAt(e.dist + 4); // 進む向き（絵が向きを変えるため）
+      const ahead = this.posOn(e, e.dist + 4); // 進む向き（絵が向きを変えるため）
       if (Math.abs(ahead.x - p.x) > 0.5) e.face = ahead.x > p.x ? 1 : -1;
-      if (e.dist > this.maxDist) this.maxDist = Math.min(e.dist, this.pathLength);
-      if (e.dist >= this.pathLength) {
+      this.maxDist = Math.max(this.maxDist, this.progress(e) * this.pathLength);
+      if (e.dist >= this.roads[e.lane || 0].length) {
         this.lives -= def.leak;
         e.hp = 0; e.leaked = true; this.leaked++;
         this.events.push({ type: 'leak', x: e.x, y: e.y });
@@ -326,7 +333,7 @@ export class Game {
       if (t.cd > 0) continue;
       let best = null;
       for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
+        if (e.hp <= 0 || !this.canHit(t.type, e)) continue;
         if (Math.hypot(e.x - t.x, e.y - t.y) > st.range) continue;
         if (def.slow && this.time < e.slowUntil && best && this.time >= best.slowUntil) continue;
         if (!best || e.dist > best.dist) best = e;
@@ -340,7 +347,7 @@ export class Game {
 
     for (const p of this.projectiles) {
       const def = TOWERS[p.tower];
-      if (p.target.hp > 0) { p.tx = p.target.x; p.ty = p.target.y; }
+      if (p.target.hp > 0) { p.tx = p.target.x; p.ty = p.target.y - (ENEMIES[p.target.type].air ? AIR_ALT : 0); }
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), step = def.projSpeed * dt;
       if (d <= step) { this.impact(p, def); p.done = true; }
       else { p.x += dx / d * step; p.y += dy / d * step; }
@@ -364,14 +371,14 @@ export class Game {
   impact(p, def) {
     const st = this.towerStats(p.tower, p.lv);
     const victims = st.splash
-      ? this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
+      ? this.enemies.filter(e => e.hp > 0 && this.canHit(p.tower, e) && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
       : (p.target.hp > 0 ? [p.target] : []);
     this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, lv: p.lv, radius: st.splash, evo: p.tower === 'mage' ? this.mageLook(p.lv) : 0, count: victims.length });
     for (const e of victims) {
       if (def.slow) { e.slow = def.slow; e.slowUntil = this.time + def.slowTime; }
       if (st.knock && !ENEMIES[e.type].boss) {
         const to = this.knockedDist(e, st.knock);
-        const q = this.posAt(to);
+        const q = this.posOn(e, to);
         this.events.push({ type: 'knock', x: e.x, y: e.y, x2: q.x, y2: q.y, dist: e.dist - to, tower: p.tower, evo: p.tower === 'mage' ? this.mageLook(p.lv) : 0 });
         e.dist = to;
       }

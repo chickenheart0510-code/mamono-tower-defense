@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
@@ -20,7 +20,7 @@ let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, 
 const unlocked = () => Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
 let dialogOpen = false; // 会話中はゲームを止める
 let cut = null; // クリア後の魔王登場シーン {t, done}。ゲーム画面で魔王が歩く間、操作はできない
-const fadeEl = $('fade');
+const stageEl = $('stage'), fadeEl = $('fade');
 const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}s` : 'none'; fadeEl.style.opacity = on ? '1' : '0'; };
 
 function start() {
@@ -34,9 +34,25 @@ function start() {
   playDialog(storyFor(campaignId(stageIndex), 'before'));
 }
 
-function showTitle() {
+// 最初に出るタイトル画面。背後（canvas）には砦と押し寄せる魔物の大群が動いている
+let opening = false;
+function showOpening() {
+  opening = true; stageEl.classList.add('title-mode');
   const ov = $('overlay');
-  ov.style.display = 'flex';
+  ov.style.display = 'flex'; ov.classList.add('opening');
+  ov.innerHTML = '<div class="logo">魔物の大群を<br>吹き飛ばせ</div><div class="tagline">― 持ち場を守れ ―</div><button class="startbtn" id="startbtn">はじめる</button>';
+  $('startbtn').onclick = leaveOpening;
+}
+function leaveOpening() {
+  if (!opening) return;
+  opening = false; stageEl.classList.remove('title-mode'); $('overlay').classList.remove('opening');
+  sound.unlock(); showMenu();
+}
+addEventListener('keydown', e => { if (opening && (e.key === 'Enter' || e.code === 'Space')) { e.preventDefault(); leaveOpening(); } });
+
+function showMenu() {
+  const ov = $('overlay');
+  ov.style.display = 'flex'; cut = null; stageEl.classList.remove('cutscene'); stageEl.classList.toggle('title-mode', !game); // まだ遊んでいない間はHUDを出さない
   const reach = game ? `<div>敵の最も進んだ所: 道の${Math.round(game.maxDist / game.pathLength * 100)}%（${DIFFICULTY[game.difficulty].name}）</div>` : '';
   const result = game && game.state === 'won' ? `<h1>ステージクリア！</h1><div>残りライフ ${game.lives}</div>${reach}`
     : game && game.state === 'lost' ? `<h1>ゲームオーバー</h1><div>塔を強化しながらもう一度！</div>${reach}`
@@ -52,7 +68,7 @@ function showTitle() {
   ov.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start());
   // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
   ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; start(); });
-  ov.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => { stageIndex = +b.dataset.stage; showTitle(); });
+  ov.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => { stageIndex = +b.dataset.stage; showMenu(); });
 }
 
 // 会話の枠。タップで次へ、スキップで全部飛ばす。終わったら done を呼ぶ（会話中はゲームが止まる）
@@ -148,7 +164,7 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 
 // 強化・売る・修理パネル（塔の上、置けなければ下に出す）
-const panel = $('tpanel'), stageEl = $('stage');
+const panel = $('tpanel');
 $('tp-up').onclick = () => { if (game && selPad >= 0) game.upgradeTower(selPad); };
 $('tp-sell').onclick = () => { if (game && selPad >= 0) { game.sellTower(selPad); selPad = -1; } };
 $('tp-fix').onclick = () => { if (game && selPad >= 0) game.repairTower(selPad); };
@@ -189,6 +205,7 @@ function drawCutBoss() {
 let last = performance.now();
 function frame(nowMs) {
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  if (!game) art.drawTitleScene(ctx, nowMs / 1000);
   if (game) {
     if (!paused && !dialogOpen && !portrait() && game.state === 'playing') {
       for (let i = 0; i < speed; i++) game.update(dt);
@@ -201,7 +218,10 @@ function frame(nowMs) {
     const hint = dialogOpen || cut ? null : tutorialHint(game, { selected, selPad });
     art.render(ctx, game, { hoverPad, selected, selPad, hintPad: hint && hint.pad != null ? hint.pad : -1, charge: hold ? { x: hold.x, y: hold.y, k: (performance.now() - hold.t0) / 1000 / STRIKE.holdTime } : null }, nowMs / 1000);
 
-    if (cut) drawCutBoss();
+    if (cut && cut.kind === 'charge') {
+      art.drawCharge(ctx, Math.min(cut.t, CHARGE.time));
+      if (cut.t >= CHARGE.time && !cut.done) { cut.done = true; afterCut(); }
+    } else if (cut) drawCutBoss();
     const hintEl = $('hint');
     hintEl.hidden = !hint; if (hint) hintEl.textContent = hint.text;
     document.querySelectorAll('.tw').forEach(b => b.classList.toggle('glow', !!hint && hint.button === b.dataset.t));
@@ -230,19 +250,20 @@ function frame(nowMs) {
         const id = campaignId(stageIndex);
         stageIndex = Math.min(stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
         const sd = STORY[id] || {};
-        const after = () => playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showTitle); // クリア後の会話（→暗転→会話）→結果画面
-        const darkScene = () => { setFade(true); setTimeout(() => playDialog(sd.afterDark, () => { setFade(false); showTitle(); }), CUTSCENE.fade * 1000 + 300); };
-        if (sd.bossAppears) setTimeout(() => { cut = { t: 0, t0: performance.now() }; }, 800); // 魔王が道の奥に姿を見せてから会話
+        const after = () => playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showMenu); // クリア後の会話（→暗転→会話）→結果画面
+        const darkScene = () => { setFade(true); setTimeout(() => playDialog(sd.afterDark, () => { setFade(false); showMenu(); }), CUTSCENE.fade * 1000 + 300); };
+        if (sd.bossAppears) setTimeout(() => { cut = { kind: 'boss', t: 0, t0: performance.now() }; }, 800); // 魔王が道の奥に姿を見せてから会話
+        else if (sd.charge) setTimeout(() => { cut = { kind: 'charge', t: 0, t0: performance.now() }; stageEl.classList.add('cutscene'); }, 800); // 兵隊が城へ突入してから会話（会話中も最後の絵を出しておく）
         else setTimeout(after, 800);
-        afterCut = after;
-      } else setTimeout(showTitle, 800);
+        afterCut = sd.charge ? () => playDialog(storyFor(id, 'after'), showMenu) : after;
+      } else setTimeout(showMenu, 800);
     }
   }
   requestAnimationFrame(frame);
 }
 
 // テスト・デバッグ用に公開
-window.__td = { get game() { return game; }, start, get dialogOpen() { return dialogOpen; }, setStage: i => { stageIndex = i; }, save, setDifficulty: k => { difficulty = k; } };
+window.__td = { get game() { return game; }, start, showMenu, leaveOpening, get dialogOpen() { return dialogOpen; }, setStage: i => { stageIndex = i; }, save, setDifficulty: k => { difficulty = k; } };
 
-showTitle();
+showOpening();
 requestAnimationFrame(frame);

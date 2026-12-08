@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE } from './config.js';
 
 const particles = [];
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
@@ -11,17 +11,70 @@ let shake = 0;
 let combo = 0, comboTime = 0; // まとめて倒したときのコンボ表示
 const COMBO_WINDOW = 0.8, COMBO_MIN = 3;
 
-function drawBackground(ctx) {
-  ctx.fillStyle = '#2f5d34';
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-}
+// ---- 背景（ステージごとの場所。一度だけ描いて使い回す）----
+const bgCache = new Map();
+const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - u * dx, y - a[1] - u * dy); };
+const pathDist = (paths, x, y) => Math.min(...paths.map(p => Math.min(...p.slice(1).map((q, i) => segDist(x, y, p[i], q)))));
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-function drawPath(ctx, path) {
+function drawDeco(ctx, kind, x, y, r) {
+  ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,.45)';
+  if (kind === 'tree') {
+    ctx.fillStyle = '#4a3320'; ctx.fillRect(x - 2, y, 4, 9);
+    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 10, 11, 4, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = `hsl(${118 + r * 20},40%,${22 + r * 8}%)`; ctx.beginPath(); ctx.arc(x, y - 4, 10 + r * 3, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.arc(x - 3, y - 7, 5, 0, 7); ctx.fill();
+  } else if (kind === 'rock') {
+    ctx.fillStyle = '#7d7a72'; ctx.beginPath(); ctx.ellipse(x, y, 9 + r * 6, 6 + r * 4, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.beginPath(); ctx.ellipse(x - 2, y - 2, 4, 2.5, 0, 0, 7); ctx.fill();
+  } else if (kind === 'house') {
+    ctx.fillStyle = '#d8c49a'; ctx.fillRect(x - 11, y - 4, 22, 14); ctx.strokeRect(x - 11, y - 4, 22, 14);
+    ctx.fillStyle = r > 0.5 ? '#b04a3a' : '#8a5a3a'; ctx.beginPath(); ctx.moveTo(x - 14, y - 4); ctx.lineTo(x, y - 17); ctx.lineTo(x + 14, y - 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5a3a1e'; ctx.fillRect(x - 3, y + 2, 6, 8);
+  } else if (kind === 'spike') {
+    ctx.fillStyle = '#2c2630'; for (const [dx, h] of [[-7, 14], [0, 22], [7, 12]]) { ctx.beginPath(); ctx.moveTo(x + dx - 5, y + 6); ctx.lineTo(x + dx, y + 6 - h - r * 8); ctx.lineTo(x + dx + 5, y + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  } else if (kind === 'banner') {
+    ctx.fillStyle = '#2a2230'; ctx.fillRect(x - 2, y - 24, 4, 32); ctx.strokeRect(x - 2, y - 24, 4, 32);
+    ctx.fillStyle = '#8a1a2e'; ctx.beginPath(); ctx.moveTo(x + 2, y - 24); ctx.lineTo(x + 20, y - 20); ctx.lineTo(x + 2, y - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d8c070'; ctx.beginPath(); ctx.arc(x + 9, y - 18, 2.2, 0, 7); ctx.fill();
+  }
+}
+function paintBackground(ctx, stage) {
+  const th = THEMES[stage.theme] || THEMES.fort, paths = stage.paths || [stage.path], R = rng([...stage.name].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
+  ctx.fillStyle = th.ground; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  for (let i = 0; i < 90; i++) { // 地面のまだら
+    ctx.fillStyle = R() < 0.5 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.08)';
+    ctx.beginPath(); ctx.ellipse(R() * WIDTH, R() * HEIGHT, 20 + R() * 50, 10 + R() * 25, 0, 0, 7); ctx.fill();
+  }
+  const decos = [];
+  const n = th.deco === 'tree' ? 34 : th.deco === 'house' ? 9 : 22;
+  for (let k = 0; k < 400 && decos.length < n; k++) {
+    const x = 16 + R() * (WIDTH - 32), y = 52 + R() * (HEIGHT - 110), r = R();
+    if (pathDist(paths, x, y) < PATH_WIDTH / 2 + 26 || stage.pads.some(([px, py]) => Math.hypot(px - x, py - y) < 44) || decos.some(d => Math.hypot(d[0] - x, d[1] - y) < 34)) continue;
+    decos.push([x, y, r]);
+  }
+  decos.sort((a, b) => a[1] - b[1]).forEach(([x, y, r]) => drawDeco(ctx, th.deco, x, y, r));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath();
-  path.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.strokeStyle = '#8b6b3e'; ctx.lineWidth = PATH_WIDTH + 8; ctx.stroke();
-  ctx.strokeStyle = '#c9a56a'; ctx.lineWidth = PATH_WIDTH; ctx.stroke();
+  for (const [col, w] of [[th.edge, PATH_WIDTH + 8], [th.road, PATH_WIDTH]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    for (const p of paths) { ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+  }
+  if (th.dark) { ctx.fillStyle = `rgba(8,10,40,${th.dark})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+  if (stage.theme === 'night') { // 月あかり
+    const g = ctx.createRadialGradient(840, 90, 4, 840, 90, 150); g.addColorStop(0, 'rgba(210,225,255,.45)'); g.addColorStop(1, 'rgba(210,225,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(600, 0, 360, 240);
+    ctx.fillStyle = '#eef3ff'; ctx.beginPath(); ctx.arc(840, 90, 20, 0, 7); ctx.fill();
+  }
+  // 入口と出口の目印
+  for (const p of paths) {
+    const [ex, ey] = p[p.length - 1], gx = Math.min(WIDTH - 14, Math.max(14, ex)), gy = Math.min(HEIGHT - 14, Math.max(14, ey));
+    ctx.fillStyle = 'rgba(255,60,60,.28)'; ctx.beginPath(); ctx.arc(gx, gy, PATH_WIDTH / 2 + 4, 0, 7); ctx.fill();
+  }
+}
+function drawBackground(ctx, stage) {
+  let cv = bgCache.get(stage.name);
+  if (!cv) { cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT; paintBackground(cv.getContext('2d'), stage); bgCache.set(stage.name, cv); }
+  ctx.drawImage(cv, 0, 0);
 }
 
 function drawPad(ctx, x, y, hover, canBuild) {
@@ -306,9 +359,17 @@ function drawMonster(ctx, type, s, o) {
     poly(ctx, [[s * 1.55, -s * 0.5], [s * 2.2, -s * 0.2], [s * 1.5, -s * 0.05]], c('#bbb')); // 口もと
     poly(ctx, [[s * 0.95, -s * 0.75], [s * 1.05, -s * 1.3], [s * 1.35, -s * 0.8]], c('#8a8a8a')); // 耳
     if (!F) { ctx.fillStyle = '#ff5a3a'; ctx.fillRect(s * 1.3, -s * 0.55, s * 0.28, s * 0.2); ctx.fillStyle = '#fff'; ctx.fillRect(s * 1.7, -s * 0.12, s * 0.12, s * 0.12); }
-  } else { // orc / boss: 腕を振り下ろす
+  } else if (type === 'bat') { // 空を飛ぶ。はばたく翼
+    const wy = Math.sin(o.walk * 1.3) * s * 1.0;
+    for (const sd of [-1, 1]) poly(ctx, [[sd * s * 0.3, -s * 0.15], [sd * s * 1.9, -s * 0.8 + wy], [sd * s * 1.6, s * 0.1 + wy * 0.6], [sd * s * 1.15, s * 0.0], [sd * s * 0.95, s * 0.4], [sd * s * 0.45, s * 0.25]], c('#7a5aa0'));
+    oval(ctx, 0, 0, s * 0.55, s * 0.7, c('#4a3068'));
+    poly(ctx, [[-s * 0.4, -s * 0.5], [-s * 0.5, -s * 1.1], [-s * 0.1, -s * 0.65]], c('#4a3068'));
+    poly(ctx, [[s * 0.4, -s * 0.5], [s * 0.5, -s * 1.1], [s * 0.1, -s * 0.65]], c('#4a3068'));
+    if (!F) { ctx.fillStyle = '#ff4a4a'; ctx.fillRect(-s * 0.32, -s * 0.3, s * 0.2, s * 0.16); ctx.fillRect(s * 0.12, -s * 0.3, s * 0.2, s * 0.16); ctx.fillStyle = '#fff'; ctx.fillRect(-s * 0.12, s * 0.05, s * 0.07, s * 0.14); ctx.fillRect(s * 0.05, s * 0.05, s * 0.07, s * 0.14); }
+  } else { // orc / swordorc / troll / boss: 腕を振り下ろす
     const boss = type === 'boss', sw = o.swing >= 0, ang = sw ? swingAngle(o.swing) : -0.5 + w * 0.12;
-    const skin = boss ? '#8a3fb0' : '#b0653a', dark = boss ? '#4a1666' : '#6e3a1c';
+    const sword = type === 'swordorc', troll = type === 'troll';
+    const skin = boss ? '#8a3fb0' : sword ? '#9a3e3e' : troll ? '#6f9aa8' : '#b0653a', dark = boss ? '#4a1666' : sword ? '#4a1c1c' : troll ? '#3a5560' : '#6e3a1c';
     const step = boss ? 0.28 : 0.4, hop = Math.abs(w) * (boss ? 1.6 : 2.4);
     if (boss) { // マント（なびく）
       const fl = Math.sin(o.walk * 0.7) * s * 0.18;
@@ -323,6 +384,14 @@ function drawMonster(ctx, type, s, o) {
     ctx.fillStyle = c(dark); ctx.fillRect(-s * 0.6, s * 0.28, s * 1.2, s * 0.16);
     oval(ctx, s * 0.1, -s * 0.78, s * 0.42, s * 0.38, c(skin)); // 頭（小さめ）
     poly(ctx, [[s * 0.28, -s * 0.55], [s * 0.4, -s * 0.2], [s * 0.5, -s * 0.55]], c('#fffbe0')); // 牙
+    if (sword) { // かぶと
+      poly(ctx, [[-s * 0.3, -s * 0.85], [s * 0.1, -s * 1.3], [s * 0.55, -s * 0.85]], c('#aab2bd'));
+      ctx.fillStyle = c('#cc3030'); ctx.fillRect(s * 0.02, -s * 1.5, s * 0.16, s * 0.28);
+    }
+    if (troll) { // 苔のような髪
+      oval(ctx, s * 0.1, -s * 1.15, s * 0.4, s * 0.16, c('#4f8a3a'));
+      oval(ctx, s * 0.1, s * 0.12, s * 0.55, s * 0.3, c('#8fb8c4'));
+    }
     if (boss) { // 角
       poly(ctx, [[-s * 0.15, -s * 1.05], [-s * 0.5, -s * 1.75], [s * 0.05, -s * 1.15]], c('#f0e6c8'));
       poly(ctx, [[s * 0.3, -s * 1.1], [s * 0.7, -s * 1.8], [s * 0.45, -s * 1.0]], c('#f0e6c8'));
@@ -332,9 +401,19 @@ function drawMonster(ctx, type, s, o) {
     ctx.save(); ctx.translate(s * 0.85, -s * 0.35); ctx.rotate(ang);
     limb(ctx, 0, 0, s * 0.95, 0, s * 0.36, c(skin));
     ctx.translate(s * 0.9, 0);
+    if (sword) { // ガルド隊長の剣
+      ctx.fillStyle = c('#7a5a30'); ctx.fillRect(0, -s * 0.07, s * 0.4, s * 0.14); ctx.strokeRect(0, -s * 0.07, s * 0.4, s * 0.14);
+      poly(ctx, [[s * 0.38, -s * 0.34], [s * 0.5, -s * 0.34], [s * 0.5, s * 0.34], [s * 0.38, s * 0.34]], c('#d8b040'));
+      poly(ctx, [[s * 0.5, -s * 0.13], [s * 2.2, -s * 0.06], [s * 2.45, 0], [s * 2.2, s * 0.06], [s * 0.5, s * 0.13]], c('#eef2f8'));
+    } else if (troll) { // 石の棍棒
+      ctx.fillStyle = c('#6a5a40'); ctx.fillRect(0, -s * 0.09, s * 0.9, s * 0.18); ctx.strokeRect(0, -s * 0.09, s * 0.9, s * 0.18);
+      oval(ctx, s * 1.15, 0, s * 0.55, s * 0.42, c('#8a8a8a'));
+      oval(ctx, s * 1.05, -s * 0.1, s * 0.2, s * 0.14, c('#a8a8a8'));
+    } else {
     ctx.fillStyle = c('#7a5a30'); ctx.fillRect(0, -s * 0.09, s * 1.1, s * 0.18); ctx.strokeRect(0, -s * 0.09, s * 1.1, s * 0.18);
     oval(ctx, s * 1.25, 0, s * 0.42, s * 0.3, c('#5c4020'));
     if (!F) { ctx.fillStyle = '#ccc'; for (const sy of [-0.2, 0.2]) { ctx.fillRect(s * 1.15, s * sy - 2, 3, 4); ctx.fillRect(s * 1.4, s * sy - 2, 3, 4); } }
+    }
     ctx.restore();
   }
 }
@@ -343,14 +422,15 @@ function drawEnemy(ctx, e, game, now) {
   const def = ENEMIES[e.type], s = def.size;
   const sw = e.target && def.swing ? e.swingT / def.swing : -1;
   const walk = e.dist / (s * 1.3) * 3.2; // 道を進んだ距離で足が動く（遅くなれば足もゆっくり）
+  const alt = def.air ? AIR_ALT + Math.sin(now * 6 + e.id) * 3 : 0; // 空の敵は浮いている（影は地面）
   ctx.fillStyle = 'rgba(0,0,0,.3)';
-  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : 1.1), s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : def.air ? 0.8 : 1.1), s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
   let face = e.face || 1;
   if (e.target) face = e.target.x >= e.x ? 1 : -1; // 殴るときは塔の方を向く
-  ctx.save(); ctx.translate(e.x, e.y); ctx.scale(face, 1);
+  ctx.save(); ctx.translate(e.x, e.y - alt); ctx.scale(face, 1);
   drawMonster(ctx, e.type, s, { walk, flash: e.flash > 0, swing: sw });
   ctx.restore();
-  const top = e.y - s * (def.boss ? 1.8 : e.type === 'wolf' ? 1.1 : 1.3);
+  const top = e.y - alt - s * (def.boss ? 1.8 : e.type === 'wolf' ? 1.1 : 1.3);
   if (e.hp < e.maxHp || def.boss) { // HPバー（魔王は常に）
     const bw = Math.max(s * 1.6, 22);
     ctx.fillStyle = '#400'; ctx.fillRect(e.x - bw / 2, top - 6, bw, 4);
@@ -456,7 +536,7 @@ function killEffect(ev) {
   burst(ev.x, ev.y, '#fff', big ? 30 : 3, 320, 0.2, 3);
   particles.push({ ring: true, x: ev.x, y: ev.y, r: def.size * (big ? 6 : 2.6), life: 0.28, max: 0.28, color: '#ffe9a8' });
   spawnBody(ev, def);
-  const pieces = big ? 14 : ev.enemy === 'orc' ? 3 : 0;
+  const pieces = big ? 14 : ev.enemy === 'orc' ? 3 : ev.enemy === 'swordorc' || ev.enemy === 'troll' ? 5 : 0;
   for (let i = 0; i < pieces; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = 160 + Math.random() * 220;
     particles.push({ chunk: true, x: ev.x, y: ev.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6,
@@ -594,8 +674,7 @@ export function clearEffects() { shotAt.clear(); combo = 0; comboTime = 0; parti
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
-  drawBackground(ctx);
-  drawPath(ctx, game.stage.path);
+  drawBackground(ctx, game.stage);
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
     drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost);
@@ -675,4 +754,153 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   }
   ctx.restore();
   if (flash > 0) { ctx.fillStyle = `rgba(255,240,180,${Math.min(0.8, flash)})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+}
+
+// ---- 魔王を倒したあと: 兵隊たちが城へ突入する場面（数秒）。t=経過秒、CHARGE.time で全員が門に入る ----
+function drawSoldier(ctx, x, y, ph, flag) {
+  const bob = Math.abs(Math.sin(ph)) * 3, w = Math.sin(ph);
+  ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, y + 13, 11, 3.5, 0, 0, 7); ctx.fill();
+  limb(ctx, x - 3, y + 4, x - 3 + w * 5, y + 13, 3.4, '#34406a'); limb(ctx, x + 3, y + 4, x + 3 - w * 5, y + 13, 3.4, '#34406a');
+  y -= bob;
+  limb(ctx, x + 4, y - 4, x + 14, y - 15, 2.6, '#e0b890'); // 武器を掲げる腕
+  line(ctx, [[x + 14, y - 14], [x + 17, y - 38]], '#bbb', 2.2);
+  if (flag) poly(ctx, [[x + 17, y - 38], [x + 35, y - 33 + Math.sin(ph * 1.5) * 3], [x + 17, y - 26]], '#d83a3a');
+  else poly(ctx, [[x + 15, y - 38], [x + 17, y - 46], [x + 19, y - 38]], '#e8eef5');
+  oval(ctx, x, y - 2, 8, 11, '#4a68b8');
+  oval(ctx, x, y - 14, 6.2, 6.2, '#e0b890');
+  poly(ctx, [[x - 7, y - 15], [x, y - 25], [x + 7, y - 15]], '#aab4c4'); // かぶと
+}
+export function drawCharge(ctx, t) {
+  const T = CHARGE.time, k = Math.min(1, t / 0.5);
+  ctx.save(); ctx.globalAlpha = k;
+  const sky = ctx.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, '#1a1030'); sky.addColorStop(0.7, '#6a2a3a'); sky.addColorStop(1, '#c0602a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = '#2c2030'; ctx.fillRect(0, 400, WIDTH, HEIGHT - 400); // 地面
+  ctx.fillStyle = '#3a2c36'; ctx.fillRect(0, 400, WIDTH, 8);
+  // 魔王の城（右）
+  const gx = 760, open = Math.min(1, Math.max(0, (t - 0.6) / 1.2));
+  ctx.lineWidth = 2; ctx.strokeStyle = OUT;
+  for (const [x, w, h] of [[640, 70, 230], [880, 80, 250], [700, 200, 150]]) { // 塔と壁
+    ctx.fillStyle = '#241a2c'; ctx.fillRect(x, 400 - h, w, h); ctx.strokeRect(x, 400 - h, w, h);
+    for (let bx = x; bx < x + w - 6; bx += 16) ctx.fillRect(bx, 400 - h - 10, 10, 10);
+  }
+  poly(ctx, [[630, 170], [675, 90], [720, 170]], '#3a1a3a'); poly(ctx, [[870, 150], [920, 60], [970, 150]], '#3a1a3a');
+  ctx.fillStyle = '#ffb030'; for (const [wx, wy] of [[668, 210], [668, 270], [915, 190], [915, 260], [770, 300], [840, 300]]) ctx.fillRect(wx, wy, 8, 14);
+  ctx.fillStyle = '#0c0810'; ctx.fillRect(gx - 30, 320, 60, 80); // 門
+  if (open > 0) { const g = ctx.createLinearGradient(0, 320, 0, 400); g.addColorStop(0, `rgba(255,190,80,${0.9 * open})`); g.addColorStop(1, `rgba(255,120,40,${0.5 * open})`); ctx.fillStyle = g; ctx.fillRect(gx - 26 * open, 324, 52 * open, 76); }
+  ctx.strokeRect(gx - 30, 320, 60, 80);
+  // 突入する兵隊たち（順に走って門の中へ消える）
+  const n = CHARGE.soldiers, speed = 300, travel = (gx + 60) / speed, stagger = Math.max(0.05, (T - 0.9 - travel) / n);
+  for (let i = n - 1; i >= 0; i--) {
+    const t0 = 0.5 + i * stagger, x = -50 + (t - t0) * speed;
+    if (t < t0 || x > gx + 8) continue;
+    const y = 372 + (i * 37 % 5) * 14, a = x > gx - 40 ? Math.max(0, (gx + 8 - x) / 48) : 1;
+    ctx.globalAlpha = k * a;
+    drawSoldier(ctx, x, y, t * 14 + i, i % 7 === 0);
+    ctx.fillStyle = 'rgba(200,180,150,.3)'; ctx.beginPath(); ctx.arc(x - 12 - (i % 3) * 5, y + 12, 3 + (i % 4), 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = k;
+  const shout = Math.min(1, Math.max(0, (t - 0.3) / 0.3)) * (t < T - 0.5 ? 1 : Math.max(0, (T - t) / 0.5)); // 「突入！」
+  if (shout > 0) { ctx.globalAlpha = shout; ctx.font = 'bold 64px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 8; ctx.strokeStyle = '#000'; const ty = 150 + Math.sin(t * 20) * 3; ctx.strokeText('突入！', 300, ty); ctx.fillStyle = '#ffe070'; ctx.fillText('突入！', 300, ty); }
+  ctx.restore();
+}
+
+// ---- タイトル画面の背景: 夕暮れの砦と、遠くから押し寄せる魔物の大群（絵はすべてプログラム描画） ----
+const TITLE_ROAD = [[1010, 262], [860, 270], [700, 300], [560, 350], [440, 400], [330, 450], [250, 520]]; // 地平線から手前（砦の前）へ
+let titleMobs = null;
+function titleInit() {
+  const R = rng(20260);
+  titleMobs = [];
+  for (let i = 0; i < 96; i++) {
+    const r = R();
+    titleMobs.push({ u0: R(), side: (R() - 0.5) * 2, type: r < 0.5 ? 'goblin' : r < 0.75 ? 'wolf' : r < 0.9 ? 'orc' : 'swordorc', sp: 0.028 + R() * 0.012, ph: R() * 6.28 });
+  }
+  for (let i = 0; i < 9; i++) titleMobs.push({ u0: R(), side: 0, type: 'bat', sp: 0.02, ph: R() * 6.28, sky: 40 + R() * 90 });
+}
+const lerp = (a, b, u) => a + (b - a) * u;
+function roadAt(u) { // u: 0=遠く 1=手前
+  const f = u * (TITLE_ROAD.length - 1), i = Math.min(TITLE_ROAD.length - 2, Math.floor(f)), k = f - i;
+  return [lerp(TITLE_ROAD[i][0], TITLE_ROAD[i + 1][0], k), lerp(TITLE_ROAD[i][1], TITLE_ROAD[i + 1][1], k)];
+}
+function drawFortScene(ctx, now) {
+  const base = 436;
+  ctx.lineWidth = 2; ctx.strokeStyle = OUT;
+  ctx.fillStyle = '#6e6a66'; ctx.fillRect(10, 300, 330, base - 300); ctx.strokeRect(10, 300, 330, base - 300); // 石垣
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1;
+  for (let y = 312, r = 0; y < base; y += 16, r++) { ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(340, y); ctx.stroke(); for (let x = 10 + (r % 2) * 20; x < 340; x += 40) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 16); ctx.stroke(); } }
+  ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.fillStyle = '#7d7974';
+  for (let x = 10; x < 330; x += 28) { ctx.fillRect(x, 286, 18, 16); ctx.strokeRect(x, 286, 18, 16); } // 胸壁
+  for (const [x, h] of [[30, 150], [250, 130]]) { // 塔2つ
+    ctx.fillStyle = '#85817b'; ctx.fillRect(x, 300 - h, 66, h + 40); ctx.strokeRect(x, 300 - h, 66, h + 40);
+    ctx.fillStyle = '#8a3a2a'; ctx.beginPath(); ctx.moveTo(x - 8, 300 - h); ctx.lineTo(x + 33, 300 - h - 56); ctx.lineTo(x + 74, 300 - h); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#10080a'; ctx.fillRect(x + 27, 300 - h + 28, 12, 22);
+    const fl = 0.75 + Math.sin(now * 9 + x) * 0.15; ctx.fillStyle = `rgba(255,190,70,${fl})`; ctx.fillRect(x + 28, 300 - h + 34, 10, 14);
+  }
+  const fx = 63, fy = 300 - 150 - 56; line(ctx, [[fx, fy], [fx, fy - 40]], '#4a3a2a', 3); // 旗（はためく）
+  ctx.fillStyle = '#d83a3a'; ctx.beginPath(); ctx.moveTo(fx, fy - 40);
+  for (let i = 0; i <= 8; i++) ctx.lineTo(fx + i * 5, fy - 40 + Math.sin(now * 5 - i * 0.7) * 3 * (i / 8));
+  for (let i = 8; i >= 0; i--) ctx.lineTo(fx + i * 5, fy - 22 + Math.sin(now * 5 - i * 0.7) * 3 * (i / 8));
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#4a321e'; ctx.beginPath(); ctx.moveTo(150, base); ctx.lineTo(150, 372); ctx.quadraticCurveTo(190, 330, 230, 372); ctx.lineTo(230, base); ctx.closePath(); ctx.fill(); ctx.stroke(); // 門
+  ctx.strokeStyle = 'rgba(0,0,0,.4)'; for (let x = 160; x < 230; x += 14) { ctx.beginPath(); ctx.moveTo(x, 360); ctx.lineTo(x, base); ctx.stroke(); }
+  for (const tx of [128, 252]) { // たいまつ（ゆらめく）
+    const fl = 1 + Math.sin(now * 11 + tx) * 0.15 + Math.sin(now * 17 + tx) * 0.1;
+    const g = ctx.createRadialGradient(tx, 350, 2, tx, 350, 46 * fl); g.addColorStop(0, 'rgba(255,200,90,.65)'); g.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = g; ctx.fillRect(tx - 50, 300, 100, 100);
+    ctx.fillStyle = '#4a3a2a'; ctx.fillRect(tx - 2, 352, 4, 16);
+    ctx.fillStyle = '#ffb030'; ctx.beginPath(); ctx.ellipse(tx, 346, 5 * fl, 9 * fl, 0, 0, 7); ctx.fill();
+  }
+  ctx.strokeStyle = OUT; ctx.lineWidth = 1.5;
+  for (const [sx, i] of [[110, 0], [290, 1], [320, 2]]) { // 壁の上で見張る兵
+    const y = 286 - Math.abs(Math.sin(now * 1.5 + i)) * 1.2;
+    oval(ctx, sx, y - 8, 6, 8, '#4a68b8'); oval(ctx, sx, y - 20, 5, 5, '#e0b890'); poly(ctx, [[sx - 6, y - 21], [sx, y - 30], [sx + 6, y - 21]], '#aab4c4');
+    ctx.strokeStyle = '#7a5a30'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx + 8, y - 12, 10, -1.2, 1.2); ctx.stroke(); ctx.strokeStyle = OUT; ctx.lineWidth = 1.5;
+  }
+}
+export function drawTitleScene(ctx, now) {
+  if (!titleMobs) titleInit();
+  const sky = ctx.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#2a1840'); sky.addColorStop(0.55, '#8a3a4a'); sky.addColorStop(1, '#f0884a'); // 夕焼け
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const sun = ctx.createRadialGradient(780, 262, 6, 780, 262, 190); sun.addColorStop(0, 'rgba(255,230,150,.95)'); sun.addColorStop(0.25, 'rgba(255,170,80,.5)'); sun.addColorStop(1, 'rgba(255,120,60,0)');
+  ctx.fillStyle = sun; ctx.fillRect(560, 60, 400, 260);
+  ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.arc(780, 262, 26, 0, 7); ctx.fill();
+  for (let i = 0; i < 6; i++) { // 雲（ゆっくり流れる）
+    const cx = ((i * 211 + now * (6 + i * 2)) % (WIDTH + 300)) - 150, cy = 70 + (i * 47) % 130;
+    ctx.fillStyle = `rgba(60,30,70,${0.28 + (i % 3) * 0.08})`;
+    for (const [dx, dy, r] of [[0, 0, 34], [30, -8, 28], [-30, 4, 24], [58, 6, 20]]) { ctx.beginPath(); ctx.ellipse(cx + dx, cy + dy, r * 1.6, r * 0.5, 0, 0, 7); ctx.fill(); }
+  }
+  ctx.fillStyle = '#3a2038'; ctx.beginPath(); ctx.moveTo(380, 270); ctx.lineTo(500, 215); ctx.lineTo(600, 250); ctx.lineTo(700, 200); ctx.lineTo(820, 252); ctx.lineTo(930, 214); ctx.lineTo(960, 232); ctx.lineTo(960, 275); ctx.lineTo(380, 275); ctx.closePath(); ctx.fill(); // 遠い山と魔王の城
+  ctx.fillStyle = '#1c1020';
+  for (const [x, w, h] of [[880, 14, 50], [900, 20, 70], [926, 12, 44], [860, 12, 36]]) { ctx.fillRect(x, 262 - h, w, h + 10); ctx.beginPath(); ctx.moveTo(x - 2, 262 - h); ctx.lineTo(x + w / 2, 262 - h - 16); ctx.lineTo(x + w + 2, 262 - h); ctx.fill(); }
+  ctx.fillStyle = '#ffb030'; ctx.fillRect(906, 230, 3, 5); ctx.fillRect(930, 236, 3, 5);
+  const gr = ctx.createLinearGradient(0, 262, 0, HEIGHT); gr.addColorStop(0, '#4a3a38'); gr.addColorStop(0.5, '#3a3a2c'); gr.addColorStop(1, '#262a1e');
+  ctx.fillStyle = gr; ctx.fillRect(0, 262, WIDTH, HEIGHT - 262);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; // 道（遠くは細く、手前は太い）
+  for (const [col, extra] of [['#7a5e3a', 8], ['#b8946a', 0]]) for (let i = 0; i < 40; i++) {
+    const u = i / 40, [x1, y1] = roadAt(u), [x2, y2] = roadAt((i + 1) / 40);
+    ctx.strokeStyle = col; ctx.lineWidth = 6 + 70 * u * u + extra * (0.4 + u); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  const list = titleMobs.filter(m => m.type !== 'bat').map(m => ({ m, u: (m.u0 + now * m.sp) % 1 })).sort((a, b) => a.u - b.u); // 大群（遠い順に描く）
+  for (const { m, u } of list) {
+    const [rx, ry] = roadAt(u), sc = 0.2 + 0.74 * Math.pow(u, 1.6), off = m.side * (8 + 46 * u * u);
+    const x = rx + off * 0.9, y = ry + off * 0.25 - 4;
+    if (x < 300 && y > 400) continue; // 砦の門の前で止まる
+    const def = ENEMIES[m.type];
+    ctx.save(); ctx.globalAlpha = Math.min(1, u * 5); ctx.translate(x, y); ctx.scale(-sc, sc);
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, def.size * 0.95, def.size * 1.2, def.size * 0.3, 0, 0, 7); ctx.fill();
+    drawMonster(ctx, m.type, def.size, { walk: now * (m.type === 'wolf' ? 12 : 7) + m.ph, flash: false, swing: -1 });
+    ctx.restore();
+  }
+  for (let i = 0; i < 14; i++) { // 砂ぼこり
+    const u = ((i / 14) + now * 0.03) % 1, [rx, ry] = roadAt(u);
+    ctx.fillStyle = `rgba(190,150,110,${0.1 + 0.08 * Math.sin(now + i)})`; ctx.beginPath(); ctx.ellipse(rx + Math.sin(now * 0.6 + i) * 12, ry - 14 - 20 * u, 30 + 80 * u, 8 + 18 * u, 0, 0, 7); ctx.fill();
+  }
+  for (const m of titleMobs) if (m.type === 'bat') { // 空を飛ぶコウモリ
+    const x = WIDTH + 100 - ((m.u0 * 1400 + now * (40 + m.sp * 1500)) % 1500), y = m.sky + Math.sin(now * 1.3 + m.ph) * 14;
+    ctx.save(); ctx.translate(x, y); ctx.scale(-0.8, 0.8); drawMonster(ctx, 'bat', 9, { walk: now * 9 + m.ph, flash: false, swing: -1 }); ctx.restore();
+  }
+  drawFortScene(ctx, now);
+  const v = ctx.createLinearGradient(0, 0, 0, HEIGHT); v.addColorStop(0, 'rgba(0,0,0,.35)'); v.addColorStop(0.45, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.4)'); // タイトル文字が読みやすいように
+  ctx.fillStyle = v; ctx.fillRect(0, 0, WIDTH, HEIGHT);
 }

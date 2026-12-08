@@ -57,8 +57,15 @@ export const ENEMIES = {
   goblin: { name: 'ゴブリン', hp: 26, speed: 64, gold: 4, gauge: 1, leak: 1, size: 11, color: '#6aa84f', fly: { dist: 210, up: 470, spin: 13 } },
   wolf:   { name: 'ウルフ',   hp: 16, speed: 110, gold: 4, gauge: 1, leak: 1, size: 10, color: '#8a8a8a', fly: { dist: 270, up: 500, spin: 15 } },
   orc:    { name: 'オーク',   hp: 170, speed: 46, gold: 7, gauge: 3, leak: 2, size: 16, color: '#a0522d', atk: 1.2, atkRange: 90, swing: 0.9, fly: { dist: 38, up: 210, spin: 2.5 } },
+  swordorc: { name: '剣のオーク', hp: 280, speed: 50, gold: 10, gauge: 4, leak: 2, size: 17, rampDamp: 0.4, color: '#7a3a3a', atk: 2.5, atkRange: 95, swing: 0.8, knockMul: 0.5, fly: { dist: 30, up: 200, spin: 2.5 } },
+  bat:    { name: 'コウモリ', hp: 14, speed: 92, gold: 4, gauge: 1, leak: 1, size: 9, rampDamp: 0.5, color: '#5a3a7a', air: true, fly: { dist: 260, up: 430, spin: 16 } },
+  troll:  { name: 'トロル',   hp: 320, speed: 40, gold: 14, gauge: 5, leak: 2, size: 21, rampDamp: 0.4, color: '#4f7a8a', atk: 4, atkRange: 105, swing: 1.1, knockMul: 0.35, fly: { dist: 18, up: 140, spin: 1.5 } },
   boss:   { name: '魔王',     hp: 1500, speed: 28, gold: 100, gauge: 20, leak: 20, size: 28, color: '#7a1fa2', boss: true, atk: 25, atkRange: 120, swing: 1.3, fly: { dist: 0, up: 0, spin: 0 } },
 };
+
+// air=空を飛ぶ敵（弓兵の塔だけが撃てる。魔法・氷の塔の弾や爆発は当たらない。天罰と必殺魔法は当たる）。AIR_ALT=飛んでいる高さ(px)
+// knockMul=吹き飛びにくさ（省略=1。小さいほど飛ばない）/ rampDamp=波が進んでも硬くなりすぎない（hp倍率の増え分にかける割合。省略=1）
+export const AIR_ALT = 26;
 
 // 見た目の動き。swing=腕を振り下ろす周期(秒)、fly=倒れたときの飛び方(dist=飛距離px・up=初速・spin=回転)。軽い敵ほど遠くへ、重いと近く
 // SWING_HIT: 振りの何割で当たるか。BODY_MAX: 同時に飛ぶ死体の上限（スマホで重くならないように）
@@ -132,30 +139,125 @@ const mix1 = (w, i) => {
   if (w >= 8 && i % 2 === 1) type = 'orc';
   return type;
 };
-// ステージ2: ウルフの谷。足の速いウルフが大量に走ってくる
+// ステージ2 谷: 二股の道。ゴブリン中心にウルフとオークが少し
 const mix2 = (w, i) => {
   let type = 'goblin';
-  if (w >= 0 && i % 2 === 1) type = 'wolf';
+  if (w >= 1 && i % 5 === 4) type = 'wolf';
+  if (w >= 3 && i % 6 === 5) type = 'orc';
+  if (w >= 6 && i % 3 === 2) type = 'orc';
+  return type;
+};
+// ステージ3 森: 足の速いウルフの群れ
+const mix3 = (w, i) => {
+  let type = 'goblin';
+  if (i % 2 === 1) type = 'wolf';
   if (w >= 4 && i % 3 === 0) type = 'wolf';
   if (w >= 4 && i % 8 === 7) type = 'orc';
   if (w >= 7 && i % 5 === 4) type = 'orc';
   return type;
 };
-// ステージ3: 魔王城への道。のっしのっしと重いオークの行進
-const mix3 = (w, i) => {
+// ステージ4 剣のオーク: 剣を持った強いオークがまじる
+const mix4 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 1 && i % 5 === 4) type = 'wolf';
+  if (w >= 2 && i % 4 === 3) type = 'orc';
+  if (w >= 3 && i % 9 === 8) type = 'swordorc';
+  if (w >= 6 && i % 6 === 5) type = 'swordorc';
+  if (w >= 8 && i % 4 === 1) type = 'orc';
+  return type;
+};
+// ステージ5 夜: 空を飛ぶコウモリ（弓兵の塔だけが撃てる）
+const mix5 = (w, i) => {
+  let type = 'goblin';
+  if (i % 8 === 7) type = 'bat';
+  if (w >= 1 && i % 5 === 4) type = 'bat';
+  if (w >= 3 && i % 5 === 1) type = 'bat';
+  if (w >= 6 && i % 10 === 9) type = 'orc';
+  if (w >= 5 && i % 5 === 0) type = 'wolf';
+  if (w >= 7 && i % 4 === 0) type = 'bat';
+  return type;
+};
+// ステージ6 村: 二か所から来る。ウルフとゴブリン中心
+const mix6 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 1 && i % 3 === 1) type = 'wolf';
+  if (w >= 5 && i % 10 === 9) type = 'orc';
+  if (w >= 7 && i % 6 === 5) type = 'orc';
+  return type;
+};
+// ステージ7 峠: 新しい強い敵トロル
+const mix7 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 1 && i % 5 === 4) type = 'wolf';
+  if (w >= 3 && i % 4 === 3) type = 'orc';
+  if (w >= 2 && i % 11 === 10) type = 'troll';
+  if (w >= 5 && i % 7 === 6) type = 'troll';
+  if (w >= 8 && i % 4 === 2) type = 'troll';
+  return type;
+};
+// ステージ8 魔王城への道: なんでも来る行軍
+const mix8 = (w, i) => {
+  let type = 'goblin';
+  if (w >= 2 && i % 4 === 3) type = 'wolf';
+  if (w >= 3 && i % 6 === 5) type = 'orc';
+  if (w >= 4 && i % 9 === 8) type = 'swordorc';
+  if (w >= 5 && i % 7 === 6) type = 'bat';
+  if (w >= 6 && i % 3 === 2) type = 'orc';
+  if (w >= 7 && i % 8 === 7) type = 'troll';
+  if (w >= 8 && i % 2 === 1) type = 'orc';
+  return type;
+};
+// ステージ9 城門: これまでで一番の大群
+const mix9 = (w, i) => {
+  let type = 'goblin';
+  if (i % 3 === 1) type = 'wolf';
+  if (w >= 2 && i % 6 === 5) type = 'orc';
+  if (w >= 3 && i % 9 === 8) type = 'swordorc';
+  if (w >= 4 && i % 7 === 3) type = 'bat';
+  if (w >= 5 && i % 4 === 3) type = 'orc';
+  if (w >= 6 && i % 11 === 10) type = 'troll';
+  if (w >= 8 && i % 2 === 1) type = 'orc';
+  return type;
+};
+// ステージ10 魔王の城: のっしのっしと重いオークの行進（旧ステージ3）にトロル
+const mix10 = (w, i) => {
   let type = 'goblin';
   if (w >= 1 && i % 5 === 4) type = 'wolf';
   if (w >= 1 && i % 4 === 3) type = 'orc';
   if (w >= 4 && i % 2 === 1) type = 'orc';
   if (w >= 7 && i % 3 !== 0) type = 'orc';
+  if (w >= 5 && i % 10 === 9) type = 'troll';
   return type;
 };
 
+// 場所ごとの色と飾り。ground=地面 / road=道 / edge=道のふち / deco=飾り(tree,rock,star,house,spike,banner) / dark=暗さ(0〜1)
+export const THEMES = {
+  fort:    { ground: '#2f5d34', road: '#c9a56a', edge: '#8b6b3e', deco: 'tree', dark: 0 },
+  valley:  { ground: '#5a6b3a', road: '#c8b27c', edge: '#8a7448', deco: 'rock', dark: 0 },
+  forest:  { ground: '#1f4a2a', road: '#b8975a', edge: '#6e5430', deco: 'tree', dark: 0.12 },
+  hill:    { ground: '#6b6a3a', road: '#c9a56a', edge: '#8b6b3e', deco: 'rock', dark: 0 },
+  night:   { ground: '#1d3330', road: '#8c8a9a', edge: '#4c4a5c', deco: 'star', dark: 0.38 },
+  village: { ground: '#4f7a3a', road: '#d3b97e', edge: '#9a7e4a', deco: 'house', dark: 0 },
+  pass:    { ground: '#5d5a52', road: '#b49a78', edge: '#7a6648', deco: 'rock', dark: 0.08 },
+  dusk:    { ground: '#45403a', road: '#a8896a', edge: '#6a4e3a', deco: 'spike', dark: 0.22 },
+  gate:    { ground: '#3a3438', road: '#9a8068', edge: '#5e4636', deco: 'spike', dark: 0.3 },
+  castle:  { ground: '#2c2230', road: '#8a6a6a', edge: '#4e2e3a', deco: 'banner', dark: 0.4 },
+};
+
+// pads は道から離れた置き場。2本以上の道(paths)があるステージは、敵が交互にそれぞれの道から来る（lane）
 export const STAGE_DEFS = [
-  { name: 'ステージ1 はじまりの街道', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
-    horde: { ...HORDE, type: 'orc' }, bossHp: 1 },
+  { name: 'ステージ1 はじまりの街道', theme: 'fort', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
+    horde: { ...HORDE, type: 'orc' }, boss: false },
+  { name: 'ステージ2 谷の二股道', theme: 'valley',
+    paths: [
+      [[-20, 300], [200, 300], [200, 140], [560, 140], [560, 300], [760, 300], [760, 200], [980, 200]],
+      [[-20, 300], [200, 300], [200, 420], [560, 420], [560, 300], [760, 300], [760, 200], [980, 200]],
+    ],
+    pads: [[670, 220], [120, 240], [830, 260], [470, 330], [260, 320], [430, 200], [120, 360], [670, 360], [270, 240], [830, 140], [500, 230], [810, 330], [320, 360], [620, 410], [330, 200]],
+    mix: mix2, hpScale: 0.8, countScale: 0.85, oniHp: 0.9,
+    horde: { ...HORDE, type: 'goblin', count: 40, gap: 0.25, hpMult: 3.2, speedMult: 1.2 }, boss: false },
   {
-    name: 'ステージ2 ウルフの谷',
+    name: 'ステージ3 ウルフの森', theme: 'forest',
     path: [
       [-20, 440], [160, 440], [160, 130], [400, 130], [400, 390], [640, 390],
       [640, 130], [800, 130], [800, 330], [980, 330],
@@ -164,11 +266,44 @@ export const STAGE_DEFS = [
       [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
       [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
     ],
-    mix: mix2, hpScale: 0.85, countScale: 0.85, oniHp: 0.8,
-    horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, bossHp: 0.75,
+    mix: mix3, hpScale: 0.85, countScale: 0.85, oniHp: 0.8,
+    horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, boss: false,
   },
+  { name: 'ステージ4 剣のオークの丘', theme: 'hill',
+    path: [[-20, 80], [300, 80], [300, 260], [100, 260], [100, 420], [620, 420], [620, 230], [980, 230]],
+    pads: [[190, 160], [210, 350], [510, 340], [740, 290], [100, 170], [280, 350], [840, 170], [680, 330], [350, 360], [360, 140], [40, 350], [560, 290], [840, 290], [40, 210]],
+    mix: mix4, hpScale: 0.8, countScale: 0.8, oniHp: 1.05,
+    horde: { ...HORDE, type: 'swordorc', count: 9, gap: 0.8, hpMult: 2.4, speedMult: 1.15 }, boss: false },
+  { name: 'ステージ5 夜の見張り道', theme: 'night',
+    path: [[-20, 270], [160, 270], [160, 110], [420, 110], [420, 410], [680, 410], [680, 110], [980, 110]],
+    pads: [[290, 170], [550, 350], [770, 200], [100, 180], [350, 230], [610, 290], [840, 170], [480, 310], [220, 200], [620, 210], [30, 210], [480, 210], [910, 170], [740, 310]],
+    mix: mix5, hpScale: 0.55, countScale: 0.85, oniHp: 1.15,
+    horde: { ...HORDE, type: 'bat', count: 30, gap: 0.3, hpMult: 3.2, speedMult: 1.2 }, boss: false },
+  { name: 'ステージ6 麓の村', theme: 'village', startGold: 450,
+    paths: [
+      [[-20, 110], [560, 110], [560, 230], [780, 230], [780, 170], [980, 170]],
+      [[140, 560], [140, 400], [560, 400], [560, 330], [980, 330]],
+    ],
+    pads: [[830, 260], [520, 280], [450, 170], [210, 340], [110, 170], [900, 240], [470, 330], [660, 160], [350, 170], [660, 390], [80, 410], [180, 170], [320, 330], [620, 100], [610, 440]],
+    mix: mix6, hpScale: 0.55, countScale: 0.9, oniHp: 1.15,
+    horde: { ...HORDE, type: 'wolf', count: 34, gap: 0.3, hpMult: 3.2, speedMult: 1.25 }, boss: false },
+  { name: 'ステージ7 巨人の峠', theme: 'pass',
+    path: [[-20, 420], [880, 420], [880, 80], [100, 80], [100, 330], [700, 330], [700, 220], [980, 220]],
+    pads: [[790, 310], [170, 200], [790, 150], [50, 360], [610, 210], [350, 270], [370, 140], [570, 270], [220, 150], [630, 140], [220, 260], [720, 150], [440, 140], [40, 290]],
+    mix: mix7, hpScale: 0.85, countScale: 0.75, oniHp: 1.1,
+    horde: { ...HORDE, type: 'troll', count: 9, gap: 0.8, hpMult: 2.2, speedMult: 1.15 }, boss: false },
+  { name: 'ステージ8 魔王城への道', theme: 'dusk', startGold: 220,
+    path: [[-20, 270], [200, 270], [300, 120], [480, 120], [580, 420], [760, 420], [820, 270], [980, 270]],
+    pads: [[660, 330], [380, 210], [120, 210], [850, 350], [450, 210], [190, 180], [600, 290], [730, 330], [300, 220], [920, 340], [110, 330], [490, 330], [560, 180], [830, 210]],
+    mix: mix8, hpScale: 0.85, countScale: 0.75, oniHp: 1.1,
+    horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, boss: false },
+  { name: 'ステージ9 城門前', theme: 'gate', startGold: 250,
+    path: [[-20, 270], [330, 270], [330, 130], [640, 130], [640, 410], [980, 410]],
+    pads: [[210, 200], [530, 210], [760, 340], [390, 210], [110, 210], [700, 300], [830, 350], [460, 190], [580, 260], [270, 160], [110, 330], [540, 70], [900, 350], [580, 340], [240, 330]],
+    mix: mix9, hpScale: 0.95, countScale: 0.85, oniHp: 1.1,
+    horde: { ...HORDE, type: 'orc', count: 26, gap: 0.4, hpMult: 3.4, speedMult: 1.25 }, boss: false },
   {
-    name: 'ステージ3 魔王城への道',
+    name: 'ステージ10 魔王の城', theme: 'castle',
     path: [
       [-20, 90], [860, 90], [860, 220], [100, 220], [100, 350], [860, 350], [860, 450], [980, 450],
     ],
@@ -177,8 +312,8 @@ export const STAGE_DEFS = [
       [220, 285], [400, 285], [580, 285], [760, 285], [30, 285],
       [220, 400], [400, 400], [580, 400], [760, 400],
     ],
-    mix: mix3, hpScale: 0.95, countScale: 0.85, oniHp: 1.1,
-    horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, bossHp: 1.1,
+    mix: mix10, hpScale: 0.95, countScale: 0.85, oniHp: 1.1,
+    horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, boss: true, bossHp: 1.1,
   },
 ];
 
@@ -187,6 +322,7 @@ function makeStage(index, diffKey = 'normal') {
   const D = { ...DIFFICULTY[diffKey] };
   if (diffKey === 'oni' && def.oniHp) D.hp *= def.oniHp; // 鬼はステージごとにさらに硬さを調整（ボスは別枠）
   const spawns = [];
+  const paths = def.paths || [def.path], lanes = paths.length;
   for (let w = 0; w < 10; w++) {
     const start = 5 + w * 25;
     const F = diffKey === 'oni' && w === ONI_FINAL.wave ? ONI_FINAL : { count: 1, hp: 1, speed: 1 };
@@ -199,10 +335,12 @@ function makeStage(index, diffKey = 'normal') {
     for (let i = 0; i < count; i++) {
       const type = def.mix(w, i), swarm = type === 'orc' && w >= ORC_SWARM.fromWave;
       const t = start + i * gap, rt = i * gap * WAVES.spawnScale;
-      spawns.push({ t, wave: w, rt, type, hpMult: swarm ? hpMult * ORC_SWARM.hp : hpMult, speedMult, ...(swarm ? { knockMul: ORC_SWARM.knock } : {}) });
+      const hm = 1 + (hpMult - 1) * (ENEMIES[type].rampDamp ?? 1); // 大型の敵は後半でも極端に硬くしない
+      const lane = i % lanes;
+      spawns.push({ t, wave: w, rt, type, lane, hpMult: swarm ? hpMult * ORC_SWARM.hp : hm, speedMult, ...(swarm ? { knockMul: ORC_SWARM.knock } : {}) });
       if (swarm) {
         extra += 1 / ORC_SWARM.hp - 1;
-        for (; extra >= 1; extra--) spawns.push({ t, wave: w, rt, type, hpMult: hpMult * ORC_SWARM.hp, speedMult, knockMul: ORC_SWARM.knock });
+        for (; extra >= 1; extra--) spawns.push({ t, wave: w, rt, type, lane, hpMult: hpMult * ORC_SWARM.hp, speedMult, knockMul: ORC_SWARM.knock });
       }
     }
   }
@@ -211,10 +349,10 @@ function makeStage(index, diffKey = 'normal') {
   const hordeCount = Math.round(H.count * hc);
   const hs = H.type === 'orc' ? ORC_SWARM.hp : 1; // 強敵団体もオークなら柔らかく数を増やす
   const hordeTotal = Math.round(hordeCount / hs);
-  for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
-  spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', hpMult: (D.bossHp || D.hp) * def.bossHp });
+  for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, lane: i % lanes, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
+  if (def.boss) spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', lane: 0, hpMult: (D.bossHp || D.hp) * def.bossHp }); // 魔王はステージ10だけ
   spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
-  return { name: def.name, path: def.path, pads: def.pads, spawns, waveCount: 12 };
+  return { name: def.name, theme: def.theme, path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
 }
 export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));
@@ -241,7 +379,7 @@ function makeTutorial(index) {
     while (rest.length || orcs.length) { if (rest.length) mixed.push(rest.shift()); if (rest.length) mixed.push(rest.shift()); if (orcs.length) mixed.push(orcs.shift()); }
     mixed.forEach((type, i) => spawns.push({ t: w * 30 + i * def.gap, wave: w, rt: i * def.gap, type, hpMult: def.hp, speedMult: 1 }));
   });
-  return { name: def.name, path: def.path, pads: def.pads, spawns, waveCount: def.waves.length, tutorial: def.guide,
+  return { name: def.name, theme: 'fort', path: def.path, paths: [def.path], pads: def.pads, spawns, waveCount: def.waves.length, tutorial: def.guide,
     startGold: def.startGold, lives: def.lives, rest: def.rest, firstDelay: def.firstDelay, atkMul: def.atkMul || 1 };
 }
 export const TUTORIAL_COUNT = TUTORIAL_DEFS.length;
@@ -255,10 +393,11 @@ export const CUTSCENE = { walkTime: 4, walkTo: 0.18, appear: 0.8, hold: 0.8, fad
 export const CAMPAIGN = [
   { id: 'tutorial1', tutorial: 0 },
   { id: 'tutorial2', tutorial: 1 },
-  { id: 'stage1', stage: 0 },
-  { id: 'stage2', stage: 1 },
-  { id: 'stage3', stage: 2 },
+  ...STAGE_DEFS.map((_, i) => ({ id: 'stage' + (i + 1), stage: i })),
 ];
+
+// ステージ10で魔王を倒したあとの「兵隊たちが城へ突入する」場面。time=全体の秒数（数秒）、soldiers=兵隊の数
+export const CHARGE = { time: 5, soldiers: 22 };
 export const CAMPAIGN_NAMES = CAMPAIGN.map(c => (c.tutorial != null ? TUTORIAL_DEFS[c.tutorial].name : STAGE_DEFS[c.stage].name));
 
 // 音（すべてプログラムで合成。ファイルは使わない）

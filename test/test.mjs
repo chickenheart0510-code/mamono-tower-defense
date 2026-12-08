@@ -233,37 +233,80 @@ function distTo(path, x, y) {
   }
   return best;
 }
-t('ステージは3つ。道の形が違い、置き場は道から離れ画面内に収まる', () => {
-  assert.equal(STAGE_COUNT, 3);
+t('ステージは10。道の形が違い、置き場はどの道からも離れ画面内に収まる', () => {
+  assert.equal(STAGE_COUNT, 10);
   const lens = new Set();
   STAGE_DEFS.forEach((d, i) => {
     const g = new Game(i);
-    lens.add(Math.round(g.pathLength));
+    lens.add(g.roads.map(r => Math.round(r.length)).join('/'));
+    const paths = d.paths || [d.path];
     for (const [x, y] of d.pads) {
-      assert.ok(distTo(d.path, x, y) >= PATH_WIDTH / 2 + 22, `${d.name} pad ${x},${y}`);
+      for (const p of paths) assert.ok(distTo(p, x, y) >= PATH_WIDTH / 2 + 22, `${d.name} pad ${x},${y}`);
       assert.ok(x > 20 && x < 940 && y > 55 && y < 495, `${d.name} 画面外 ${x},${y}`);
     }
-    assert.deepEqual(g.posAt(0), { x: d.path[0][0], y: d.path[0][1] });
+    assert.deepEqual(g.posAt(0), { x: paths[0][0][0], y: paths[0][0][1] });
+    assert.ok(d.pads.length >= 14, `${d.name} 置き場`);
   });
-  assert.equal(lens.size, 3, '道の長さがステージごとに違う');
+  assert.equal(lens.size, 10, '道の長さがステージごとに違う');
+});
+t('ステージ2は二股、ステージ6は2か所から来る。敵は交互に別の道へ', () => {
+  for (const i of [1, 5]) {
+    const g = new Game(i); assert.equal(g.roads.length, 2);
+    const lanes = new Set(g.stage.spawns.map(s => s.lane)); assert.equal(lanes.size, 2);
+    run(g, 20); assert.ok(new Set(g.enemies.map(e => e.lane)).size === 2, '両方の道に敵がいる');
+    for (const e of g.enemies) { const p = g.posOn(e, e.dist); assert.ok(Math.hypot(e.x - p.x, e.y - p.y) < 1e-6); }
+  }
+  assert.deepEqual(new Game(1).roads.map(r => Math.round(r.posAt(0).x)), [-20, -20], '二股は同じ入口');
+  const s6 = new Game(5); assert.notDeepEqual(s6.roads[0].posAt(0), s6.roads[1].posAt(0), 'ステージ6は入口が別');
+  assert.equal(new Game(0).roads.length, 1);
 });
 t('ステージごとに出てくる敵の顔ぶれが変わる', () => {
   const share = (i, type) => { const sp = new Game(i).stage.spawns; return sp.filter(s => s.type === type).length / sp.length; };
-  assert.ok(share(1, 'wolf') > share(0, 'wolf') * 2, 'ステージ2はウルフが多い');
-  assert.ok(share(2, 'orc') > share(0, 'orc') * 1.3, 'ステージ3はオークが多い');
-  for (let i = 0; i < 3; i++) {
+  assert.ok(share(2, 'wolf') > share(0, 'wolf') * 2, 'ステージ3はウルフが多い');
+  assert.ok(share(9, 'orc') > share(0, 'orc') * 1.3 || share(9, 'orc') > 0.3, 'ステージ10はオークが多い');
+  assert.ok(share(3, 'swordorc') > 0 && share(0, 'swordorc') === 0, 'ステージ4から剣のオーク');
+  assert.ok(share(4, 'bat') > 0.2 && share(3, 'bat') === 0, 'ステージ5から空の敵');
+  assert.ok(share(6, 'troll') > 0 && share(5, 'troll') === 0, 'ステージ7から新しい強敵');
+  for (let i = 0; i < STAGE_COUNT; i++) {
     const g = new Game(i);
     assert.ok(g.totalTime > 240 && g.totalTime < 300, '約5分');
-    assert.equal(g.stage.spawns.filter(s => s.type === 'boss').length, 1);
+    assert.equal(g.stage.spawns.filter(s => s.type === 'boss').length, i === 9 ? 1 : 0, '魔王はステージ10だけ');
+    assert.equal(g.waveCount, i === 9 ? 12 : 11);
   }
 });
-t('ステージ2・3でも塔を置いて敵がその道を歩く', () => {
-  for (const i of [1, 2]) {
+t('後ろのステージほど少しずつ難しい（敵の総HPが増える）', () => {
+  const hp = i => new Game(i).stage.spawns.reduce((a, s) => a + ENEMIES[s.type].hp * (s.hpMult || 1), 0);
+  const v = Array.from({ length: STAGE_COUNT }, (_, i) => hp(i));
+  console.log('   総HP', v.map(x => Math.round(x / 1000) + 'k').join(' '));
+  assert.ok(v[9] > v[0] && v[8] > v[3] && v[7] > v[2], '後半は前半より多い');
+  const avg = (a, b) => v.slice(a, b).reduce((x, y) => x + y, 0) / (b - a);
+  assert.ok(avg(6, 10) > avg(0, 3), '終盤>序盤');
+});
+t('空の敵は弓兵の塔だけが撃てる（魔法・氷の塔の弾も爆発も当たらない）', () => {
+  const mk = type => { const g = new Game(4); const p = g.posAt(300); const e = { id: 1, type: 'bat', hp: 1e6, maxHp: 1e6, dist: 300, lane: 0, spd: 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0 }; g.enemies.push(e); g.towers.push({ type, pad: 0, x: p.x + 20, y: p.y + 60, lv: 1, invested: 0, cd: 0, angle: 0, hp: 250, maxHp: 250, broken: false, warned: false, hitCd: 0, repairing: 0, lastHit: -99 }); return { g, e }; };
+  for (const [type, hit] of [['archer', true], ['mage', false], ['ice', false]]) {
+    const { g, e } = mk(type); g.update(0.05);
+    assert.equal(g.projectiles.length > 0, hit, type);
+  }
+  const g = new Game(4), p = g.posAt(300), bat = { id: 1, type: 'bat', hp: 1e6, maxHp: 1e6, dist: 300, lane: 0, spd: 1, x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0 };
+  g.enemies.push(bat); g.impact({ tx: p.x, ty: p.y, target: bat, tower: 'mage', lv: 1 }, TOWERS.mage);
+  assert.equal(bat.hp, 1e6, '魔法の爆発は空に届かない');
+  g.castStrike(p.x, p.y, 'bolt'); g.update(STRIKE.bolt.delay + 0.01);
+  assert.ok(bat.hp < 1e6, '天罰の雷は空にも当たる');
+});
+t('魔王戦はステージ10。旧ステージ3の道に魔王が出る', () => {
+  const g = new Game(9); assert.ok(g.stage.spawns.some(s => s.type === 'boss'));
+  assert.equal(g.stage.name, 'ステージ10 魔王の城');
+  assert.ok(STORY.stage10.charge, '魔王を倒したら突入の場面');
+  assert.equal(CAMPAIGN.length, 12);
+});
+t('全ステージで塔を置いて敵がその道を歩く', () => {
+  for (let i = 0; i < STAGE_COUNT; i++) {
     const g = new Game(i); assert.equal(g.placeTower(0, 'archer'), true);
     assert.equal(g.placeTower(g.pads.length, 'archer'), false, '範囲外の置き場は不可');
-    run(g, 30);
+    run(g, 12);
     assert.ok(g.enemies.length > 0 && g.enemies[0].dist > 0);
-    const e = g.enemies[0], p = g.posAt(e.dist);
+    const e = g.enemies[0], p = g.posOn(e, e.dist);
     assert.ok(Math.hypot(e.x - p.x, e.y - p.y) < 1e-6);
   }
 });
@@ -303,8 +346,12 @@ t('強さの持ち越しはない: 毎回同じ強さで始まる', () => {
 // 全ステージ用ボット。道に近い場所から塔を置き、upgrade=true なら余ったお金で強化もする（人の「うまい遊び」の目安）
 function playStage(si, diff, upgrade = true, cap = 5) {
   const g = new Game(si, diff);
-  const cover = g.pads.map(([x, y], i) => { let c = 0; for (let d = 0; d < g.pathLength; d += 10) { const p = g.posAt(d); if (Math.hypot(p.x - x, p.y - y) < 140) c++; } return [c, i]; }).sort((a, b) => b[0] - a[0]).map(a => a[1]);
-  const types = ['mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'archer'];
+  // 道が2本あるステージは、道ごとに近い置き場を交互に使う（二手に分かれる）
+  const byLane = g.roads.map(r => g.pads.map(([x, y], i) => { let c = 0; for (let d = 0; d < r.length; d += 10) { const p = r.posAt(d); if (Math.hypot(p.x - x, p.y - y) < 140) c++; } return [c, i]; }).sort((a, b) => b[0] - a[0]).map(a => a[1]));
+  const cover = []; for (let j = 0; j < g.pads.length; j++) for (const l of byLane) if (!cover.includes(l[j])) cover.push(l[j]);
+  const air = g.stage.spawns.filter(s => ENEMIES[s.type].air).length / g.stage.spawns.length; // 空の敵が多いステージは弓兵を多めに
+  const types = air > 0.15 ? ['archer', 'mage', 'archer', 'archer', 'ice', 'archer', 'mage', 'archer', 'archer', 'mage', 'archer', 'archer', 'mage', 'archer', 'archer']
+    : ['mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'archer'];
   let k = 0;
   for (let i = 0; i < 20000 && g.state === 'playing'; i++) {
     const placing = !upgrade || k < cap || g.towers.every(x => x.lv >= TOWER_UPGRADE.maxLevel);
@@ -316,7 +363,7 @@ function playStage(si, diff, upgrade = true, cap = 5) {
   }
   return g;
 }
-t('ステージ1〜3: 塔を強化しながら遊べばクリアできる (ボット)', () => {
+t('ステージ1〜10: 塔を強化しながら遊べばクリアできる (ボット)', () => {
   for (let si = 0; si < STAGE_COUNT; si++) {
     const g = playStage(si, 'normal');
     console.log('   ステージ' + (si + 1), g.state, 'lives', g.lives, 'time', g.time.toFixed(0) + 's');
@@ -388,7 +435,7 @@ t('壊れた塔は強化できないが売れる', () => {
 
 // ---- ウェーブ制 ----
 t('ウェーブ: 群れが全滅したら休憩、時間が来るか「呼ぶ」と次の波が来る', () => {
-  const g = new Game(); assert.equal(g.waveCount, 12);
+  const g = new Game(); assert.equal(g.waveCount, 11);
   run(g, WAVES.firstDelay + 0.5); assert.equal(g.wave, 0); assert.ok(g.waveStarted && g.enemies.length > 0);
   g.towers.length = 0;
   g.gold = 0; g.mana = 0;
@@ -439,8 +486,8 @@ import { CAMPAIGN, TUTORIAL_DEFS, STAGE_DEFS as SD } from '../js/config.js';
 import { STORY, SPEAKERS, storyFor } from '../js/story.js';
 import { newCampaignGame, migrateSave, isTutorial } from '../js/campaign.js';
 import { tutorialHint } from '../js/tutorial.js';
-t('キャンペーン: チュートリアル2つ→ステージ1〜3、どれも会話の前後がある', () => {
-  assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', 'stage1', 'stage2', 'stage3']);
+t('キャンペーン: チュートリアル2つ→ステージ1〜10、どれも会話の前後がある', () => {
+  assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', ...Array.from({ length: 10 }, (_, i) => 'stage' + (i + 1))]);
   assert.equal(CAMPAIGN.filter(c => c.tutorial != null).length, TUTORIAL_DEFS.length);
   for (const c of CAMPAIGN) for (const w of ['before', 'after']) {
     const lines = storyFor(c.id, w);

@@ -71,3 +71,21 @@ button.glow{border-color:#ffd84a;box-shadow:0 0 0 3px rgba(255,216,74,.6),0 0 18
 /* クリア後の暗転（会話の枠より下、結果画面より下） */
 #fade{position:absolute;inset:0;z-index:7;background:#000;opacity:0;pointer-events:none}
 #overlay{z-index:9}
+
+/* 12個の場面ボタンは4列に並べる */
+#overlay .stages{display:grid;grid-template-columns:repeat(4,auto);gap:6px 8px}
+#overlay .stages button{font-size:clamp(10px,1.5vw,14px);padding:5px 8px}
+
+/* タイトル画面: 後ろの絵（砦と魔物の大群）を見せる。名前は上、「はじめる」は下 */
+#overlay.opening{background:none;justify-content:space-between;padding:7% 0 9%;box-sizing:border-box}
+#overlay .logo{font-size:clamp(28px,6.6vw,66px);font-weight:bold;line-height:1.15;color:#ffe9a8;letter-spacing:.06em;text-shadow:0 0 14px #ff7a2a,0 3px 0 #7a2410,0 5px 0 #3a0e08,0 0 30px rgba(0,0,0,.8);-webkit-text-stroke:1.5px #3a0e08;paint-order:stroke fill}
+#overlay .tagline{margin-top:-1.2%;font-size:clamp(11px,2vw,20px);letter-spacing:.3em;color:#ffd8b0;text-shadow:0 2px 6px #000}
+#overlay .startbtn{align-self:flex-end;margin-right:9%;font-size:clamp(18px,3.4vw,32px);font-weight:bold;padding:.4em 2.2em;border:3px solid #ffd84a;border-radius:14px;background:linear-gradient(#c8401a,#7a1e0a);color:#fff;text-shadow:0 2px 3px #000;box-shadow:0 0 22px rgba(255,150,40,.7);animation:p .8s infinite alternate}
+.title-mode #hud,.title-mode #bar,.cutscene #hud,.cutscene #bar,.cutscene #callwave{visibility:hidden}
+@media (orientation:landscape) and (max-height:520px){
+  #overlay.opening{padding:8% 0 6%}
+  #overlay .stages{gap:3px 5px}
+  #overlay .stages button{font-size:10px;padding:2px 5px}
+  #overlay .logo{font-size:clamp(24px,6vw,44px)}
+  #overlay .startbtn{align-self:flex-end;margin-right:9%;font-size:clamp(15px,3vw,22px);padding:.3em 1.8em}
+}
