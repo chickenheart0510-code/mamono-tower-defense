@@ -124,6 +124,8 @@ export const STRIKE = {
 export const WAVES = { rest: 6, spawnScale: 0.5, firstDelay: 4, bonusPerSec: 3, restManaMult: 2 };
 
 export const START = { gold: 175, lives: 20 };
+// 入口の置けない範囲。道の入口から全長の ratio までは塔を置けない。置き場が「その範囲の道に一番近い」(slack=ゆるし px)ものを置けなくする
+export const PAD_LOCK = { ratio: 0.1, slack: 12 };
 
 // 各ステージの道・置き場・敵の出方。ステージ1は従来どおり
 export const WAVE = { baseCount: 16, countPerWave: 9, hpPerWave: 0.2, hpQuad: 0.13, speedPerWave: 0.065, gapStart: 0.6, gapStep: 0.035, gapMin: 0.2 };
@@ -395,6 +397,22 @@ export const CAMPAIGN = [
   { id: 'tutorial2', tutorial: 1 },
   ...STAGE_DEFS.map((_, i) => ({ id: 'stage' + (i + 1), stage: i })),
 ];
+
+// コース一覧ページ(courses.html)用の説明。id は CAMPAIGN と同じ。place=場所 / gimmick=仕掛け。ステージを増やしたらここにも足す
+export const COURSE_INFO = {
+  tutorial1: { place: '砦の前の街道', gimmick: '塔を置く練習（光る場所をタップ）。ゴブリンだけ' },
+  tutorial2: { place: '砦の前の街道', gimmick: '塔の修理と強化の練習。オークが塔を殴る。最後に魔王が姿を見せる' },
+  stage1: { place: '砦（はじまりの街道）', gimmick: 'くねくね曲がる一本道' },
+  stage2: { place: '谷', gimmick: '道が二股（敵が左右に分かれて来る）' },
+  stage3: { place: '森', gimmick: '足の速いウルフが大量に来る。氷で足止め' },
+  stage4: { place: '丘', gimmick: '剣のオーク（塔を強く殴る）' },
+  stage5: { place: '夜の見張り道', gimmick: '空を飛ぶコウモリ（撃てるのは弓兵の塔だけ）' },
+  stage6: { place: '麓の村', gimmick: '2か所から敵が来る（道が2本）。最初のお金が多い' },
+  stage7: { place: '峠', gimmick: '巨人トロル（大きくて硬い）' },
+  stage8: { place: '魔王城への道', gimmick: '大群のオーク。お金は少なめ' },
+  stage9: { place: '城門前', gimmick: '一番の大群' },
+  stage10: { place: '魔王の城', gimmick: '長いジグザグ道。最後に魔王が登場（第12波）' },
+};
 
 // ステージ10で魔王を倒したあとの「兵隊たちが城へ突入する」場面。time=全体の秒数（数秒）、soldiers=兵隊の数
 export const CHARGE = { time: 5, soldiers: 22 };
