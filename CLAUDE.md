@@ -27,6 +27,9 @@
 
 - チュートリアル2面＋ストーリー会話: 遊ぶ順は `CAMPAIGN`（config.js）= チュートリアル1・2→ステージ1〜10。チュートリアルは難しさ選択なし（TUTORIAL_DEFS）。押す場所を光らせる＋短い説明は js/tutorial.js。会話は画面下の枠（タップで次へ・スキップ付き）。会話文は js/story.js に集約（クリア後の会話が中心。チュートリアル2は、クリア後に魔王が道の奥にゲーム画面で姿を見せる→会話→暗転→会話。数値は config.js の CUTSCENE）。チュートリアル中は「次の波を呼ぶ」を隠して説明と重ならないようにしている。ステージを増やすときは STAGE_DEFS（CAMPAIGN は自動で並ぶ）・STORY に足す。ステージ10で魔王を倒すと、兵隊が城へ突入する場面（art.drawCharge、数秒。CHARGE、STORY の charge）→最後の会話。セーブは ver:2（古いセーブは migrateSave で移行）
 
+- 入口の10%は塔を置けない: 道の入口から全長の10%（PAD_LOCK）に一番近い置き場は置けない（game.js の lockInfo。道に赤い帯、置き場は赤い×）。チュートリアル・全ステージ共通
+- 確認用ページ `courses.html`（js/courses.js）: ゲームからは行けない。12コースの絵・場所と仕掛け（config.js の COURSE_INFO）・敵と数・前後の会話を、ゲームと同じデータから自動で並べる
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ
@@ -35,6 +38,7 @@
 - `js/tutorial.js` : チュートリアルの案内（光らせる場所と短い説明の判定）
 - `js/campaign.js` : 遊ぶ順番・セーブ移行
 - `js/art.js` : **絵の差し替え口**。描画はすべてここ。画像に替えるときはこのファイルだけ変更
+- `courses.html` / `js/courses.js` : 作る人用のコース一覧ページ
 - `js/main.js` : 入力、ループ、UI、セーブ
 - `test/test.mjs` : ロジックの自動テスト（`node test/test.mjs`）
 

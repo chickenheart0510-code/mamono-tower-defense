@@ -77,6 +77,28 @@ function drawBackground(ctx, stage) {
   ctx.drawImage(cv, 0, 0);
 }
 
+// 入口の置けない範囲: 道に赤い帯。置けない置き場は赤い×
+export function drawLockZone(ctx, zones) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,50,50,.3)'; ctx.lineWidth = PATH_WIDTH;
+  for (const pts of zones) { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+  ctx.restore();
+}
+export function drawLockedPad(ctx, x, y) {
+  ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fillStyle = 'rgba(120,0,0,.45)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,90,90,.8)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke();
+}
+// コース一覧ページ用: 背景・道・置けない範囲・置き場・入口とゴールを1枚に描く。lock=lockInfo(stage)の結果
+export function drawCourse(ctx, stage, lock) {
+  drawBackground(ctx, stage);
+  drawLockZone(ctx, lock.prefixes);
+  stage.pads.forEach(([x, y], i) => (lock.locked.includes(i) ? drawLockedPad(ctx, x, y) : drawPad(ctx, x, y, false, true)));
+  ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#000';
+  for (const p of stage.paths || [stage.path]) {
+    const lab = (txt, [x, y], fill) => { const cx = Math.min(WIDTH - 30, Math.max(30, x)), cy = Math.min(HEIGHT - 20, Math.max(20, y)); ctx.fillStyle = fill; ctx.strokeText(txt, cx, cy); ctx.fillText(txt, cx, cy); };
+    lab('入口', p[0], '#ff8'); lab('ゴール', p[p.length - 1], '#f99');
+  }
+}
 function drawPad(ctx, x, y, hover, canBuild) {
   ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2);
   ctx.fillStyle = hover ? (canBuild ? 'rgba(255,255,255,.55)' : 'rgba(255,80,80,.5)') : 'rgba(0,0,0,.25)';
@@ -675,11 +697,13 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
   drawBackground(ctx, game.stage);
+  drawLockZone(ctx, game.lockZones);
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
+    if (game.lockedPads.has(i)) return drawLockedPad(ctx, x, y);
     drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost);
   });
-  if (ui.hoverPad >= 0 && ui.selected) {
+  if (ui.hoverPad >= 0 && ui.selected && !game.lockedPads.has(ui.hoverPad)) {
     const [x, y] = game.pads[ui.hoverPad];
     drawRange(ctx, x, y, TOWERS[ui.selected].range);
   }

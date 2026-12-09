@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, AIR_ALT, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, PAD_LOCK, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, AIR_ALT, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -24,6 +24,23 @@ export function makePath(path) {
   };
   return { posAt, length: total };
 }
+// 入口の置けない範囲。stage = { paths, pads }。
+// prefixes=各道の入口〜ratio までの折れ線 / locked=置けない置き場の番号の配列。ゲームとコース一覧ページの両方が使う
+export function lockInfo(stage) {
+  const paths = stage.paths || [stage.path], locked = new Set();
+  const prefixes = paths.map(path => {
+    const r = makePath(path), end = r.length * PAD_LOCK.ratio, pts = [];
+    for (let d = 0; d < end; d += 4) { const q = r.posAt(d); pts.push([q.x, q.y]); }
+    const e = r.posAt(end); pts.push([e.x, e.y]);
+    stage.pads.forEach(([px, py], i) => {
+      let dp = Infinity, dr = Infinity;
+      for (let d = 0; d <= r.length; d += 4) { const q = r.posAt(d), h = Math.hypot(q.x - px, q.y - py); if (d <= end) dp = Math.min(dp, h); else dr = Math.min(dr, h); }
+      if (dp - dr <= PAD_LOCK.slack) locked.add(i);
+    });
+    return pts;
+  });
+  return { prefixes, locked: [...locked].sort((a, b) => a - b) };
+}
 const stage1Path = makePath(PATH);
 export const PATH_LENGTH = stage1Path.length;
 export const posAt = stage1Path.posAt; // ステージ1の道（テスト用）
@@ -35,6 +52,9 @@ export class Game {
     this.stage = stage || stageFor(stageIndex, difficulty);
     this.tutorial = this.stage.tutorial || null;
     this.pads = this.stage.pads;
+    const lk = lockInfo(this.stage);
+    this.lockedPads = new Set(lk.locked);   // 入口に近くて塔を置けない置き場
+    this.lockZones = lk.prefixes;           // 置けない範囲の道（描画用）
     this.roads = (this.stage.paths || [this.stage.path]).map(makePath); // 道が2本以上のステージは敵が lane ごとの道を歩く
     this.posAt = this.roads[0].posAt;
     this.pathLength = this.roads[0].length;
@@ -87,7 +107,7 @@ export class Game {
   placeTower(padIndex, type) {
     const def = TOWERS[type];
     if (this.state !== 'playing' || !def || !this.pads[padIndex]) return false;
-    if (this.towers.some(t => t.pad === padIndex)) return false;
+    if (this.towers.some(t => t.pad === padIndex) || this.lockedPads.has(padIndex)) return false;
     if (this.gold < def.cost) return false;
     this.gold -= def.cost;
     const [x, y] = this.pads[padIndex];

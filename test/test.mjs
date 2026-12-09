@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Game, PATH_LENGTH, posAt } from '../js/game.js';
+import { Game, PATH_LENGTH, posAt, lockInfo } from '../js/game.js';
 import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, STRIKE, WAVES, TOWER_UPGRADE } from '../js/config.js';
 
 let n = 0;
@@ -26,8 +26,8 @@ t('道の長さと座標', () => {
 });
 t('お金が足りないと置けない / 同じ場所に二重に置けない', () => {
   const g = new Game();
-  assert.equal(g.placeTower(0, 'mage'), true);
-  assert.equal(g.placeTower(0, 'archer'), false);
+  assert.equal(g.placeTower(2, 'mage'), true);
+  assert.equal(g.placeTower(2, 'archer'), false);
   g.gold = 0;
   assert.equal(g.placeTower(1, 'archer'), false);
 });
@@ -39,16 +39,16 @@ t('何も置かないと負ける', () => {
   const g = new Game(); run(g, 400); assert.equal(g.state, 'lost');
 });
 t('弓は敵にダメージを与える', () => {
-  const g = new Game(); g.placeTower(0, 'archer'); run(g, 40);
+  const g = new Game(); g.placeTower(2, 'archer'); run(g, 40);
   assert.ok(g.kills > 0);
 });
 t('氷の塔は敵を遅くする', () => {
-  const g = new Game(); g.placeTower(0, 'ice'); let slowed = false;
+  const g = new Game(); g.placeTower(2, 'ice'); let slowed = false;
   for (let i = 0; i < 800; i++) { g.update(0.05); if (g.enemies.some(e => g.time < e.slowUntil)) slowed = true; }
   assert.ok(slowed);
 });
 t('魔法の塔は範囲攻撃で複数に当たる', () => {
-  const g = new Game(); g.placeTower(0, 'mage');
+  const g = new Game(); g.placeTower(2, 'mage');
   const mk = d => ({ id: d, type: 'goblin', hp: 30, maxHp: 30, dist: d, x: 0, y: 0, slowUntil: 0, slow: 1, flash: 0 });
   const a = mk(300), b = mk(310); [a, b].forEach(e => { Object.assign(e, posAt(e.dist)); g.enemies.push(e); });
   g.impact({ tx: a.x, ty: a.y, target: a, tower: 'mage' }, TOWERS.mage);
@@ -70,7 +70,7 @@ t('必殺: ゲージ満タンで一掃、ゲージは0に', () => {
 function bot(_unused, ultimate = true, repair = true, diff = 'normal') {
   const g = new Game(0, diff);
   const order = ['archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'mage', 'ice'];
-  const padOrder = [4, 0, 8, 6, 2, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
+  const padOrder = [4, 2, 8, 6, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
   let k = 0;
   for (let i = 0; i < 20000 && g.state === 'playing'; i++) {
     if (k < 5 || g.towers.every(x => x.lv >= TOWER_UPGRADE.maxLevel)) { if (k < order.length && g.gold >= TOWERS[order[k]].cost && g.placeTower(padOrder[k], order[k])) k++; }
@@ -96,7 +96,7 @@ t('ステージ1: 必殺なし・強化なしだと必殺ありでも悪化し�
 
 t('塔が少ない(弓だけ)と負ける', () => {
   const g = new Game();
-  const pads = [4, 0, 8, 6, 2, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
+  const pads = [4, 2, 8, 6, 1, 7, 10, 11, 3, 9, 12, 5, 13, 14];
   let k = 0;
   for (let i = 0; i < 20000 && g.state === 'playing'; i++) { if (k < pads.length && g.placeTower(pads[k], 'archer')) k++; g.update(0.05); }
   assert.equal(g.state, 'lost');
@@ -125,7 +125,7 @@ t('ゴブリンは塔を殴らない', () => {
   assert.equal(g.towers[0].hp, TOWER_HP.hp);
 });
 t('警告→壊れる→お金で修理（減った分だけ・足りないと失敗）', () => {
-  const g = new Game(); g.placeTower(0, 'mage');
+  const g = new Game(); g.placeTower(2, 'mage');
   const tw = g.towers[0]; g.events.length = 0;
   g.hurtTower(tw, TOWER_HP.hp * (1 - TOWER_HP.warnRatio) + 1);
   assert.ok(g.events.some(e => e.type === 'towerWarn'));
@@ -133,15 +133,15 @@ t('警告→壊れる→お金で修理（減った分だけ・足りないと�
   assert.ok(tw.broken && tw.hp === 0);
   assert.ok(g.events.some(e => e.type === 'towerBreak'));
   tw.cd = 0; g.update(0.05); assert.equal(g.projectiles.length, 0, '壊れた塔は撃たない');
-  const cost = g.repairCost(0);
+  const cost = g.repairCost(2);
   assert.equal(cost, Math.ceil(TOWERS.mage.cost * TOWER_HP.repairCost));
   g.time += 10; // 殴られ直後ではない
-  g.gold = cost - 1; assert.equal(g.repairTower(0), false);
-  g.gold = cost; assert.equal(g.repairTower(0), true);
+  g.gold = cost - 1; assert.equal(g.repairTower(2), false);
+  g.gold = cost; assert.equal(g.repairTower(2), true);
   assert.ok(tw.broken && g.gold === 0, '修理は時間がかかる(すぐには直らない)');
   run(g, REPAIR.time + 0.2);
   assert.ok(!tw.broken && tw.hp === tw.maxHp);
-  assert.equal(g.repairTower(0), false, '無傷は修理できない');
+  assert.equal(g.repairTower(2), false, '無傷は修理できない');
   assert.equal(tw.warned, false);
 });
 t('ステージ1: 修理しないと塔が壊れて厳しくなる', () => {
@@ -182,6 +182,21 @@ t('難しさ別ボット: ふつう・むずかしい=勝つ / 鬼=少し抜け�
   assert.equal(playStage(0, 'hard', true).state, 'won');
   const o = playStage(0, 'oni', true);
   assert.ok(o.leaked > 0 && o.maxDist > PATH_LENGTH * 0.99, '鬼は少し抜けてくる（簡易ボットは勝つか負けるかギリギリ）');
+});
+
+t('入口の10%には塔を置けない（チュートリアル・全ステージ）', () => {
+  assert.equal(CAMPAIGN.length, 12);
+  CAMPAIGN.forEach((c, i) => {
+    const g = newCampaignGame(i), lk = lockInfo(g.stage);
+    assert.ok(lk.locked.length >= 1 && lk.locked.length < g.pads.length, c.id + ' 置けない場所がある・全部ではない');
+    assert.ok(COURSE_INFO[c.id], c.id + ' の説明');
+    const bad = lk.locked[0]; g.gold = 9999;
+    assert.equal(g.placeTower(bad, 'archer'), false, c.id + ' 置けない');
+    const ok = [...g.pads.keys()].find(k => !g.lockedPads.has(k));
+    assert.equal(g.placeTower(ok, 'archer'), true, c.id + ' 他は置ける');
+    // 置けない範囲の道は全長の ratio ぶん
+    lk.prefixes.forEach((pts, li) => { let len = 0; for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); assert.ok(Math.abs(len / g.roads[li].length - PAD_LOCK.ratio) < 0.02); });
+  });
 });
 
 // ---- 天罰タップ（雷・隕石） ----
@@ -302,7 +317,7 @@ t('魔王戦はステージ10。旧ステージ3の道に魔王が出る', () =>
 });
 t('全ステージで塔を置いて敵がその道を歩く', () => {
   for (let i = 0; i < STAGE_COUNT; i++) {
-    const g = new Game(i); assert.equal(g.placeTower(0, 'archer'), true);
+    const g = new Game(i); assert.equal(g.placeTower([...g.pads.keys()].find(k => !g.lockedPads.has(k)), 'archer'), true);
     assert.equal(g.placeTower(g.pads.length, 'archer'), false, '範囲外の置き場は不可');
     run(g, 12);
     assert.ok(g.enemies.length > 0 && g.enemies[0].dist > 0);
@@ -348,7 +363,7 @@ function playStage(si, diff, upgrade = true, cap = 5) {
   const g = new Game(si, diff);
   // 道が2本あるステージは、道ごとに近い置き場を交互に使う（二手に分かれる）
   const byLane = g.roads.map(r => g.pads.map(([x, y], i) => { let c = 0; for (let d = 0; d < r.length; d += 10) { const p = r.posAt(d); if (Math.hypot(p.x - x, p.y - y) < 140) c++; } return [c, i]; }).sort((a, b) => b[0] - a[0]).map(a => a[1]));
-  const cover = []; for (let j = 0; j < g.pads.length; j++) for (const l of byLane) if (!cover.includes(l[j])) cover.push(l[j]);
+  const cover = []; for (let j = 0; j < g.pads.length; j++) for (const l of byLane) if (!cover.includes(l[j]) && !g.lockedPads.has(l[j])) cover.push(l[j]);
   const air = g.stage.spawns.filter(s => ENEMIES[s.type].air).length / g.stage.spawns.length; // 空の敵が多いステージは弓兵を多めに
   const types = air > 0.15 ? ['archer', 'mage', 'archer', 'archer', 'ice', 'archer', 'mage', 'archer', 'archer', 'mage', 'archer', 'archer', 'mage', 'archer', 'archer']
     : ['mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'ice', 'archer', 'mage', 'archer', 'mage', 'archer', 'archer'];
@@ -401,35 +416,35 @@ t('雷は切り札: 満タンで雷2発・隕石1発、撃破では回復しな�
 });
 t('塔の強化: Lv3まで、お金が要り、射程・爆発・攻撃が育つ', () => {
   const g = new Game(); g.gold = 1000;
-  g.placeTower(0, 'mage');
-  const c1 = g.upgradeCost(0), c2 = (g.upgradeTower(0), g.upgradeCost(0));
+  g.placeTower(2, 'mage');
+  const c1 = g.upgradeCost(2), c2 = (g.upgradeTower(2), g.upgradeCost(2));
   assert.equal(c1, Math.ceil(TOWERS.mage.cost * TOWER_UPGRADE.costRatio[0]));
   assert.equal(g.towers[0].lv, 2); assert.ok(c2 > c1);
-  assert.equal(g.upgradeTower(0), true); assert.equal(g.towers[0].lv, 3);
-  assert.equal(g.upgradeTower(0), false, 'Lv3が上限'); assert.equal(g.upgradeCost(0), 0);
+  assert.equal(g.upgradeTower(2), true); assert.equal(g.towers[0].lv, 3);
+  assert.equal(g.upgradeTower(2), false, 'Lv3が上限'); assert.equal(g.upgradeCost(2), 0);
   const a = g.towerStats('mage', 1), b = g.towerStats('mage', 3);
   assert.ok(b.splash > a.splash * 1.5 && b.knock > a.knock && b.damage > a.damage && b.range > a.range && b.cooldown < a.cooldown);
-  const g2 = new Game(); g2.gold = 0; g2.placeTower(0, 'archer'); g2.gold = 1; assert.equal(g2.upgradeTower(0), false, '金不足');
+  const g2 = new Game(); g2.gold = 0; g2.placeTower(2, 'archer'); g2.gold = 1; assert.equal(g2.upgradeTower(2), false, '金不足');
 });
 t('強化した塔の爆発は広い（impactイベントに半径とLv）', () => {
-  const g = new Game(); g.gold = 1000; g.placeTower(0, 'mage');
+  const g = new Game(); g.gold = 1000; g.placeTower(2, 'mage');
   const radius = lv => { const t = g.towers[0]; g.events.length = 0; g.impact({ tx: 0, ty: 0, tower: 'mage', lv, target: { hp: 0 } }, TOWERS.mage); return g.events.find(e => e.type === 'impact'); };
   const e1 = radius(1), e3 = radius(3);
   assert.ok(e3.radius > e1.radius * 1.5 && e3.lv === 3);
 });
 t('塔を売る: 払った分の一部が戻り、同じ場所に置き直せる', () => {
-  const g = new Game(); g.gold = 1000; g.placeTower(0, 'mage'); g.upgradeTower(0);
+  const g = new Game(); g.gold = 1000; g.placeTower(2, 'mage'); g.upgradeTower(2);
   const invested = TOWERS.mage.cost + g.towers[0].invested - TOWERS.mage.cost;
-  const before = g.gold, v = g.sellValue(0);
+  const before = g.gold, v = g.sellValue(2);
   assert.equal(v, Math.floor(invested * TOWER_UPGRADE.sellRatio));
-  assert.equal(g.sellTower(0), true); assert.equal(g.gold, before + v); assert.equal(g.towers.length, 0);
-  assert.equal(g.placeTower(0, 'ice'), true);
+  assert.equal(g.sellTower(2), true); assert.equal(g.gold, before + v); assert.equal(g.towers.length, 0);
+  assert.equal(g.placeTower(2, 'ice'), true);
   assert.equal(g.sellTower(5), false);
 });
 t('壊れた塔は強化できないが売れる', () => {
-  const g = new Game(); g.gold = 1000; g.placeTower(0, 'archer');
+  const g = new Game(); g.gold = 1000; g.placeTower(2, 'archer');
   g.hurtTower(g.towers[0], 1e6);
-  assert.equal(g.upgradeTower(0), false); assert.equal(g.sellTower(0), true);
+  assert.equal(g.upgradeTower(2), false); assert.equal(g.sellTower(2), true);
 });
 
 
@@ -455,16 +470,16 @@ t('ウェーブ: 群れが全滅したら休憩、時間が来るか「呼ぶ」
   g.update(WAVES.rest + 0.1); assert.equal(g.wave, 2);
 });
 t('ウェーブ: 修理は休憩中にできる（殴る敵がいない）', () => {
-  const g = new Game(); g.placeTower(0, 'mage'); const tw = g.towers[0];
+  const g = new Game(); g.placeTower(2, 'mage'); const tw = g.towers[0];
   g.hurtTower(tw, 100); g.gold = 100; g.towers[0].lastHit = -99;
   g.resting = true; g.restLeft = WAVES.rest; g.waveStarted = true;
-  assert.equal(g.repairTower(0), true);
+  assert.equal(g.repairTower(2), true);
 });
 t('鬼: オークが塔を殴る強さは ふつう より弱い', () => {
   assert.ok(DIFFICULTY.oni.atk < 1);
 });
 t('見た目: オークが塔を殴ると振り下ろしの瞬間に smash が出て、倒れた敵には飛ぶ向きがつく', () => {
-  const g = new Game(); g.placeTower(0, 'mage'); const tw = g.towers[0];
+  const g = new Game(); g.placeTower(2, 'mage'); const tw = g.towers[0];
   g.nextSpawn = 0; g.waveStarted = true; g.waveT = 0;
   const p = g.posAt(0);
   g.enemies.push({ id: 99, type: 'orc', hp: 1000, maxHp: 1000, dist: 0, spd: 1, x: tw.x, y: tw.y + 20, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: 1 });
@@ -485,6 +500,7 @@ t('見た目: 軽い敵ほど遠くへ飛び、重い敵は近い', () => {
 import { CAMPAIGN, TUTORIAL_DEFS, STAGE_DEFS as SD } from '../js/config.js';
 import { STORY, SPEAKERS, storyFor } from '../js/story.js';
 import { newCampaignGame, migrateSave, isTutorial } from '../js/campaign.js';
+import { PAD_LOCK, COURSE_INFO } from '../js/config.js';
 import { tutorialHint } from '../js/tutorial.js';
 t('キャンペーン: チュートリアル2つ→ステージ1〜10、どれも会話の前後がある', () => {
   assert.deepEqual(CAMPAIGN.map(c => c.id), ['tutorial1', 'tutorial2', ...Array.from({ length: 10 }, (_, i) => 'stage' + (i + 1))]);
