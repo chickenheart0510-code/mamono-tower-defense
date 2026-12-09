@@ -53,6 +53,7 @@ canvas{touch-action:none}
 /* ウェーブ休憩中に出る「次の波を呼ぶ」 */
 #callwave{position:absolute;z-index:4;top:12%;left:50%;transform:translateX(-50%);min-height:52px;padding:8px 18px;font-size:clamp(14px,2.4vw,20px);font-weight:bold;border-color:#ffd84a;background:rgba(60,40,0,.92);animation:p .6s infinite alternate}
 #callwave[hidden]{display:none}
+#callwave.low{top:30%}
 #callwave small{display:block;font-weight:normal;font-size:.8em}
 
 /* チュートリアルの短い説明と、押す場所の光（art.js の輪とあわせて使う） */

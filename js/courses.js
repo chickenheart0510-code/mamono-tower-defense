@@ -1,5 +1,5 @@
 // 確認用のコース一覧ページ(courses.html)。ゲームと同じデータ(config.js / story.js)から作るので、コースを直せば自動で変わる。
-import { CAMPAIGN, STAGE_DEFS, TUTORIAL_DEFS, COURSE_INFO, ENEMIES, WIDTH, HEIGHT, PAD_LOCK, tutorialFor, stageFor } from './config.js';
+import { CAMPAIGN, STAGE_DEFS, TUTORIAL_DEFS, COURSE_INFO, ENEMIES, WIDTH, HEIGHT, tutorialFor, stageFor } from './config.js';
 import { STORY, SPEAKERS } from './story.js';
 import { lockInfo } from './game.js';
 import { drawCourse } from './art.js';
@@ -22,7 +22,7 @@ CAMPAIGN.forEach(c => {
   const sec = document.createElement('section');
   const name = c.tutorial != null ? TUTORIAL_DEFS[c.tutorial].name : STAGE_DEFS[c.stage].name;
   sec.innerHTML = `<h2>${esc(name)}</h2><canvas width="${WIDTH}" height="${HEIGHT}"></canvas>
-<div class="legend">置けない置き場: ${lock.locked.length}か所（入口から道の${Math.round(PAD_LOCK.ratio * 100)}%まで）／ 置ける置き場: ${stage.pads.length - lock.locked.length}か所</div>
+<div class="legend">置ける置き場: ${stage.pads.length - lock.locked.length}か所</div>
 <dl><dt>場所</dt><dd>${esc(info.place || '')}</dd><dt>仕掛け</dt><dd>${esc(info.gimmick || '')}</dd>
 <dt>出てくる敵</dt><dd>${enemySummary(stage)}</dd></dl>
 <div class="grid"><dl><dt>前の会話</dt><dd>${talk(story.before)}</dd></dl>
