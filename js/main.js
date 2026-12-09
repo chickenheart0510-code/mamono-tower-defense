@@ -30,6 +30,7 @@ function start() {
   cut = null; setFade(false);
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
+  stageEl.classList.remove('title-mode', 'cutscene'); // 遊び始めたらHUD・ボタンを必ず出す（これを忘れると新規開始だけ消えていた）
   $('pause').textContent = '⏸';
   playDialog(storyFor(campaignId(stageIndex), 'before'));
 }
@@ -126,7 +127,7 @@ function padAt(ev) {
   const r = canvas.getBoundingClientRect();
   const x = (ev.clientX - r.left) * WIDTH / r.width, y = (ev.clientY - r.top) * HEIGHT / r.height;
   let best = -1, bd = 28;
-  (game ? game.pads : []).forEach(([px, py], i) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
+  (game ? game.pads : []).forEach(([px, py], i) => { if (game.lockedPads.has(i)) return; const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
   return best;
 }
 canvas.addEventListener('pointermove', e => { hoverPad = padAt(e); });
@@ -233,7 +234,8 @@ function frame(nowMs) {
     const next = !game.waveStarted ? `開始まで ${Math.max(0, Math.ceil(-game.waveT))}秒` : game.resting ? `次の波まで ${Math.ceil(game.restLeft)}秒` : '戦闘中';
     $('timer').textContent = `WAVE ${game.resting ? Math.min(game.wave + 2, game.waveCount) : shown} / ${game.waveCount}　${next}`;
     const cw = $('callwave');
-    cw.hidden = !(game.resting && game.state === 'playing') || !!game.tutorial; // チュートリアル中は説明と重なるので隠す
+    cw.hidden = !(game.resting && game.state === 'playing');
+    cw.classList.toggle('low', !!game.tutorial); // チュートリアル中は隠さず、説明と重ならないよう下にずらす
     if (!cw.hidden) cw.innerHTML = `次の波を呼ぶ<small>+${Math.floor(game.restLeft * WAVES.bonusPerSec)}G</small>`;
     $('mana').style.width = (game.mana / STRIKE.manaMax * 100) + '%';
     $('gauge').style.width = (game.gauge / 100 * 100) + '%';
