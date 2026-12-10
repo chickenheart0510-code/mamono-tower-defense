@@ -434,3 +434,13 @@ export const SOUND = {
   maxSteps: 15,         // 上がる段数の上限（約3オクターブ）
   maxVoices: 14,        // 同時に鳴らす音の上限（大量撃破でも割れない）
 };
+
+// 塔の絵（images/tower-*.png は1024x1024。軽くした 384x384 の *-s.png を使う）
+// box=絵の中の塔の範囲[左,上,右,下]（1024基準）。h=画面での塔の高さ(px)、foot=足もとが置き場の中心より何px下か。
+// 3つの塔の高さと足もとをここでそろえる（弓兵は絵が小さめ・足もとが上なのでboxで補正している）
+export const TOWER_ART = {
+  foot: 17,
+  archer: { src: 'images/tower-archer-s.png', box: [296, 117, 788, 902], h: 66 },
+  mage:   { src: 'images/tower-mage-s.png',   box: [270, 74, 758, 939],  h: 68 },
+  ice:    { src: 'images/tower-ice-s.png',    box: [233, 52, 810, 942],  h: 66 },
+};
