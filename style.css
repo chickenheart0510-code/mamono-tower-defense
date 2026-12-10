@@ -9,6 +9,7 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-si
 button.sel{border-color:#ff0;background:#554}
 button:disabled{opacity:.45;cursor:default}
 .tw{flex:1}
+.twi{display:block;margin:0 auto 2px;height:clamp(34px,8vh,56px);width:auto;pointer-events:none}
 #ult{flex:1.4;position:relative;border-color:#fa0}
 #ult.ready{background:#a60;animation:p .6s infinite alternate}
 @keyframes p{to{transform:scale(1.04)}}
@@ -31,6 +32,7 @@ button:disabled{opacity:.45;cursor:default}
   #overlay{gap:4px;padding-top:28px;box-sizing:border-box;font-size:12px}
   #overlay h1{font-size:20px}
   .tw small{display:none}
+  .twi{height:clamp(24px,13dvh,40px)}
   .tw{flex:1}#ult{flex:1.2}
   #gaugeBox{height:6px;margin-top:2px}
 }

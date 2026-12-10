@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART } from './config.js';
 
 const particles = [];
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
@@ -195,14 +195,18 @@ function drawTowerBody(ctx, t, game, now) {
   const ratio = t.hp / t.maxHp;
   ctx.save(); ctx.translate(t.x, t.y); ctx.scale(k, k);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = OUT; ctx.lineWidth = 1.2;
-  if (t.type === 'archer') {
+  const spr = towerSprite(t.type);
+  if (spr) {
+    const pull = t.type === 'archer' ? (t.cd > 0 ? Math.pow(Math.max(0, Math.min(1, 1 - t.cd / st.cooldown)), 1.5) : 0.1) : 0;
+    drawTowerSprite(ctx, t, spr, lv, { now, recoil, pull, charge: t.cd > 0 ? 1 - Math.min(1, t.cd / st.cooldown) : 0.5, face: Math.cos(t.angle) >= 0 ? 1 : -1, col: EVO_COLORS[game.mageLook(lv)] });
+  } else if (t.type === 'archer') {
     const pull = t.cd > 0 ? Math.pow(Math.max(0, Math.min(1, 1 - t.cd / st.cooldown)), 1.5) : 0.1;
     drawArcherTower(ctx, lv, { face: Math.cos(t.angle) >= 0 ? 1 : -1, aim: Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(t.angle), Math.abs(Math.cos(t.angle))))), pull, recoil });
   } else if (t.type === 'mage') {
     const look = game.mageLook(lv);
     drawMageTower(ctx, lv, { now, recoil, col: EVO_COLORS[look], charge: t.cd > 0 ? 1 - Math.min(1, t.cd / st.cooldown) : 0.5 });
   } else drawIceTower(ctx, lv, { now, recoil });
-  if (ratio < 0.8) drawDamage(ctx, t.type, ratio);
+  if (ratio < 0.8) { if (spr) { ctx.translate(0, -8); ctx.scale(1.45, 1.45); } drawDamage(ctx, t.type, ratio); }
   ctx.restore();
   if (lv >= 2) { // Lvの印（右上に ▲ を段数ぶん）
     ctx.fillStyle = LVCOL; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
@@ -224,8 +228,66 @@ function drawTowerBody(ctx, t, game, now) {
   }
 }
 
+
+// ---- 塔の絵（images/tower-*.png）。読めるまではプログラム描きの塔で代用 ----
+const towerImgs = new Map();
+function towerSprite(type) {
+  let im = towerImgs.get(type);
+  if (!im) { im = new Image(); im.src = TOWER_ART[type].src; towerImgs.set(type, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+// 絵を足もと(0,foot)にそろえて描く。呼び出し側で translate(t.x,t.y)+scale(Lvの大きさ)済み。
+// 絵の上に重ねる演出（撃つ動き・Lvの変化）もここ。ひび・欠けは呼び出し側（drawDamage）
+function drawTowerSprite(ctx, t, im, lv, a) {
+  const A = TOWER_ART[t.type], [x0, y0, x1, y1] = A.box, sc = A.h / (y1 - y0), cx = (x0 + x1) / 2, FOOT = TOWER_ART.foot;
+  const P = (fx, fy) => [(fx - cx) * sc, FOOT + (fy - y1) * sc]; // 絵(1024基準)の座標→塔の座標
+  const top = P(cx, y0)[1], mid = (top + FOOT) / 2;
+  ctx.save();
+  if (lv >= 2) { // Lv2〜: 塔の後ろの光（Lv3は金色で大きく脈打つ）
+    const col = lv >= 3 ? '255,216,74' : '190,225,255', R = lv >= 3 ? 40 : 32, pulse = 0.8 + 0.2 * Math.sin(a.now * 3);
+    const g = ctx.createRadialGradient(0, mid, 4, 0, mid, R * 1.4);
+    g.addColorStop(0, `rgba(${col},${0.5 * pulse})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.fillRect(-R * 1.5, top - 14, R * 3, FOOT - top + 30);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0, FOOT - 1, 20, 6, 0, 0, Math.PI * 2); ctx.fill(); // 足もとの影
+  const dx = P(0, 0)[0], dy = P(0, 0)[1], dw = 1024 * sc;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, dx, dy - a.recoil * 1.5, dw, dw);
+  const [ox, oy] = P(512, 0); // 以降の重ね絵は塔の中心線(x=0)基準
+  if (t.type === 'archer') { // 弓を引くと矢じりの光、放つと閃光
+    const [fx, fy] = P(cx, 300), d = a.face;
+    if (a.pull > 0.15 && a.recoil < 0.2) { ctx.strokeStyle = `rgba(255,245,200,${a.pull})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx - 4 * d, fy - 2); ctx.lineTo(fx + 14 * d, fy - 2 - 4 * a.pull); ctx.stroke(); }
+    if (a.recoil > 0) { ctx.fillStyle = `rgba(255,240,170,${a.recoil * 0.8})`; ctx.beginPath(); ctx.arc(fx + 12 * d, fy - 3, 3 + a.recoil * 5, 0, Math.PI * 2); ctx.fill(); }
+  } else if (t.type === 'mage') { // てっぺんの玉が光り、撃つと強く光る
+    const [fx, fy] = P(512, 150), glow = 0.35 + 0.12 * Math.sin(a.now * 4) + a.charge * 0.2 + a.recoil;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [m, al] of [[11, 0.25], [7, 0.4], [4, 0.6]]) { ctx.fillStyle = a.col; ctx.globalAlpha = Math.min(1, al * glow * 1.6); ctx.beginPath(); ctx.arc(fx, fy, m * (0.85 + glow * 0.5), 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over';
+  } else { // 氷: 撃つと結晶が白く光り、冷気がふわっと出る
+    const [fx, fy] = P(cx, 250);
+    if (a.recoil > 0) {
+      ctx.fillStyle = `rgba(230,250,255,${a.recoil * 0.55})`; ctx.beginPath(); ctx.ellipse(fx, fy, 15, 26, 0, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = `rgba(210,240,255,${a.recoil * 0.5})`; ctx.beginPath(); ctx.arc(fx + (i - 1.5) * 9, FOOT - 6 - (1 - a.recoil) * 12 - i % 2 * 4, 4 + (1 - a.recoil) * 4, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (lv >= 2) { // Lv2〜: 塔のてっぺんの旗（Lv3は金の旗が2本・きらめく星）
+    const fl = (x, col) => {
+      ctx.strokeStyle = '#4a3a2a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x, top + 8); ctx.lineTo(x, top - 12); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, top - 12); ctx.lineTo(x + 11, top - 9 + Math.sin(a.now * 5 + x) * 1.5); ctx.lineTo(x, top - 4); ctx.closePath(); ctx.fill();
+    };
+    if (t.type === 'mage') fl(-16, lv >= 3 ? '#ffd84a' : '#d86bff'); else fl(t.type === 'archer' ? 14 : -18, lv >= 3 ? '#ffd84a' : '#c8302a');
+    if (lv >= 3) {
+      fl(t.type === 'mage' ? 16 : (t.type === 'archer' ? -16 : 18), '#ffd84a');
+      for (let i = 0; i < 3; i++) { const an = a.now * 1.5 + i * 2.1, sx = Math.cos(an) * 22, sy = mid + Math.sin(an * 1.3) * 22, tw = 0.5 + 0.5 * Math.sin(a.now * 6 + i * 2);
+        ctx.fillStyle = `rgba(255,236,130,${0.4 + 0.6 * tw})`; ctx.fillRect(sx - 0.8, sy - 3, 1.6, 6); ctx.fillRect(sx - 3, sy - 0.8, 6, 1.6); }
+    }
+  }
+  ctx.restore();
+}
+
 const towerKey = t => `${Math.round(t.x)}|${Math.round(t.y)}`;
-const towerTop = (t, lv) => ({ archer: lv >= 3 ? 46 : 34, mage: 40 + lv * 4 + 8, ice: lv >= 3 ? 56 : 44 })[t.type] * (TOWER_UPGRADE.levels[lv - 1].size);
+const towerTop = (t, lv) => towerSprite(t.type) ? (TOWER_ART[t.type].h - TOWER_ART.foot) * TOWER_UPGRADE.levels[lv - 1].size : ({ archer: lv >= 3 ? 46 : 34, mage: 40 + lv * 4 + 8, ice: lv >= 3 ? 56 : 44 })[t.type] * (TOWER_UPGRADE.levels[lv - 1].size);
 function line(ctx, pts, col, w) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); ctx.strokeStyle = OUT; ctx.lineWidth = 1.2; }
 
 // 弓兵の塔: 石の土台＋木の見張り台。上の弓兵が狙って弓を引き、放つ。Lvで石の段・旗・屋根が増える

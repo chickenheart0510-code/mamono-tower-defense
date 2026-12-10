@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
@@ -98,7 +98,7 @@ addEventListener('keydown', e => { if (dlgState && (e.key === 'Enter' || e.key =
 // タワー選択ボタン
 document.querySelectorAll('.tw').forEach(b => {
   const d = TOWERS[b.dataset.t];
-  b.innerHTML = `${d.name}<br>${d.cost}G<br><small>${d.desc}</small>`;
+  b.innerHTML = `<img class="twi" src="${TOWER_ART[b.dataset.t].src}" alt="">${d.name}<br>${d.cost}G<br><small>${d.desc}</small>`;
   b.onclick = () => { if (!dialogOpen) selected = b.dataset.t; };
 });
 $('callwave').onclick = () => game && !dialogOpen && game.callNextWave();
