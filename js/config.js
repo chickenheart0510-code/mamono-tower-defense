@@ -8,6 +8,8 @@ export const PATH = [
   [480, 150], [760, 150], [760, 400], [980, 400],
 ];
 export const PATH_WIDTH = 44;
+// ステージ1の背景の絵（images/stage1-bg.png, 1344x756 を 960x540 に縮めて使う）
+export const STAGE1_BG = 'images/stage1-bg.png';
 
 // タワーを置ける場所
 export const PADS = [
@@ -15,6 +17,11 @@ export const PADS = [
   [400, 250], [560, 250], [560, 330], [620, 70], [620, 230], [680, 300],
   [860, 300], [860, 490], [680, 470],
 ];
+
+// ステージ1の置き場。絵の土台に合わせ、右の2か所だけ PADS から動かした（番号は PADS と同じ）
+//  [860,300]→[840,250] 絵の土台に合わせた / [860,490]→[800,490] 絵では崖と壁なので近くの草地へ（石の土台は art.js が描く）
+export const STAGE1_PADS = PADS.map((p, i) => (i === 12 ? [840, 250] : i === 13 ? [800, 490] : p));
+export const STAGE1_DRAWN_BASES = [13]; // 絵に土台がなく、プログラムで石の土台を描く置き場の番号
 
 export const TOWERS = {
   archer: {
@@ -248,7 +255,7 @@ export const THEMES = {
 
 // pads は道から離れた置き場。2本以上の道(paths)があるステージは、敵が交互にそれぞれの道から来る（lane）
 export const STAGE_DEFS = [
-  { name: 'ステージ1 はじまりの街道', theme: 'fort', path: PATH, pads: PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
+  { name: 'ステージ1 はじまりの街道', theme: 'fort', bg: STAGE1_BG, drawnBases: STAGE1_DRAWN_BASES, path: PATH, pads: STAGE1_PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
     horde: { ...HORDE, type: 'orc' }, boss: false },
   { name: 'ステージ2 谷の二股道', theme: 'valley',
     paths: [
@@ -354,7 +361,7 @@ function makeStage(index, diffKey = 'normal') {
   for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, lane: i % lanes, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
   if (def.boss) spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', lane: 0, hpMult: (D.bossHp || D.hp) * def.bossHp }); // 魔王はステージ10だけ
   spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
-  return { name: def.name, theme: def.theme, path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
+  return { name: def.name, theme: def.theme, ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [] } : {}), path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
 }
 export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));

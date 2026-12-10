@@ -71,23 +71,60 @@ function paintBackground(ctx, stage) {
     ctx.fillStyle = 'rgba(255,60,60,.28)'; ctx.beginPath(); ctx.arc(gx, gy, PATH_WIDTH / 2 + 4, 0, 7); ctx.fill();
   }
 }
+// 絵の背景（stage.bg）。読み込み中はプログラム描きの背景で代用し、読めたら絵に切り替える
+const bgImages = new Map();
+function bgImage(src) {
+  let im = bgImages.get(src);
+  if (!im) { im = new Image(); im.src = src; bgImages.set(src, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+// 絵に土台がない置き場に、石の土台をプログラムで描く（絵の土台と同じくらいの大きさ・色）
+function drawStoneBase(ctx, x, y) {
+  const s = 25; // 半分の大きさ（絵の土台は約50px四方）
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - s + 2, y - s + 3, s * 2, s * 2);
+  ctx.fillStyle = '#8f8c82'; ctx.fillRect(x - s, y - s, s * 2, s * 2);
+  ctx.strokeStyle = '#3f3c36'; ctx.lineWidth = 1.5; ctx.strokeRect(x - s, y - s, s * 2, s * 2);
+  ctx.fillStyle = '#b3b0a4'; ctx.fillRect(x - s + 6, y - s + 6, s * 2 - 12, s * 2 - 12);
+  ctx.strokeStyle = 'rgba(60,56,48,.6)'; ctx.lineWidth = 1; ctx.strokeRect(x - s + 6, y - s + 6, s * 2 - 12, s * 2 - 12);
+  ctx.beginPath(); // ふちの石のつぎ目
+  for (let k = -1; k <= 1; k += 2) for (const t of [-12, 0, 12]) { ctx.moveTo(x + t, y + k * s); ctx.lineTo(x + t, y + k * (s - 6)); ctx.moveTo(x + k * s, y + t); ctx.lineTo(x + k * (s - 6), y + t); }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(110,150,70,.55)'; ctx.beginPath(); ctx.ellipse(x - 17, y + 16, 4, 2.5, 0, 0, 7); ctx.ellipse(x + 15, y - 18, 3.5, 2, 0, 0, 7); ctx.fill(); // こけ
+}
 function drawBackground(ctx, stage) {
-  let cv = bgCache.get(stage.name);
-  if (!cv) { cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT; paintBackground(cv.getContext('2d'), stage); bgCache.set(stage.name, cv); }
+  const im = stage.bg ? bgImage(stage.bg) : null;
+  const key = stage.name + (im ? '#img' : '');
+  let cv = bgCache.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT;
+    const c = cv.getContext('2d');
+    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, ...stage.pads[i])); }
+    else paintBackground(c, stage);
+    bgCache.set(key, cv);
+  }
   ctx.drawImage(cv, 0, 0);
 }
 
 // コース一覧ページ用: 背景・道・置き場・入口とゴールを1枚に描く。lock=lockInfo(stage)の結果
 export function drawCourse(ctx, stage, lock) {
+  if (stage.bg && !bgImage(stage.bg)) bgImages.get(stage.bg).addEventListener('load', () => drawCourse(ctx, stage, lock), { once: true }); // 絵が読めたら描き直す
   drawBackground(ctx, stage);
-  stage.pads.forEach(([x, y], i) => { if (!lock.locked.includes(i)) drawPad(ctx, x, y, false, true); });
+  stage.pads.forEach(([x, y], i) => { if (!lock.locked.includes(i)) drawPad(ctx, x, y, false, true, stage); });
   ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#000';
   for (const p of stage.paths || [stage.path]) {
     const lab = (txt, [x, y], fill) => { const cx = Math.min(WIDTH - 30, Math.max(30, x)), cy = Math.min(HEIGHT - 20, Math.max(20, y)); ctx.fillStyle = fill; ctx.strokeText(txt, cx, cy); ctx.fillText(txt, cx, cy); };
     lab('入口', p[0], '#ff8'); lab('ゴール', p[p.length - 1], '#f99');
   }
 }
-function drawPad(ctx, x, y, hover, canBuild) {
+function drawPad(ctx, x, y, hover, canBuild, stage) {
+  if (stage && stage.bg && bgImage(stage.bg)) { // 絵の土台の上に「置ける」目印だけ重ねる（土台の絵は隠さない）
+    const s = 21, k = (Math.sin(artTime * 3) + 1) / 2;
+    ctx.save();
+    if (hover) { ctx.fillStyle = canBuild ? 'rgba(255,255,255,.35)' : 'rgba(255,80,80,.4)'; ctx.fillRect(x - s, y - s, s * 2, s * 2); }
+    ctx.strokeStyle = hover ? (canBuild ? '#fff' : '#f66') : `rgba(255,240,150,${0.5 + k * 0.25})`; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x - s, y - s, s * 2, s * 2); ctx.restore();
+    return;
+  }
   ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2);
   ctx.fillStyle = hover ? (canBuild ? 'rgba(255,255,255,.55)' : 'rgba(255,80,80,.5)') : 'rgba(0,0,0,.25)';
   ctx.fill();
@@ -688,7 +725,7 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
     if (game.lockedPads.has(i)) return; // 置けない置き場は描かない
-    drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost);
+    drawPad(ctx, x, y, ui.hoverPad === i, ui.selected && game.gold >= TOWERS[ui.selected].cost, game.stage);
   });
   if (ui.hoverPad >= 0 && ui.selected && !game.lockedPads.has(ui.hoverPad)) {
     const [x, y] = game.pads[ui.hoverPad];
