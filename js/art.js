@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, ENEMY_ART } from './config.js';
 
 const particles = [];
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
@@ -472,8 +472,38 @@ function swingAngle(ph) {
   const k = (ph - SWING_HIT - 0.12) / (1 - SWING_HIT - 0.12); return down + (rest - down) * Math.min(1, k);
 }
 
+// 敵の絵（ENEMY_ART）。読めるまではプログラム描きで代用。当たったときの白い光は、白くぬった版を最初に1回だけ作って使い回す（毎フレームの処理は drawImage 1回）
+const enemyImgs = new Map();
+function enemySprite(type) {
+  const A = ENEMY_ART[type]; if (!A) return null;
+  let e = enemyImgs.get(type);
+  if (!e) { e = { im: new Image(), white: null }; e.im.src = A.src; enemyImgs.set(type, e); }
+  if (!(e.im.complete && e.im.naturalWidth)) return null;
+  if (!e.white) {
+    const c = document.createElement('canvas'); c.width = e.im.naturalWidth; c.height = e.im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(e.im, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    e.white = c;
+  }
+  return e;
+}
+// 絵を、歩きの上下の揺れ・殴る動きつきで描く。原点=体の中心（足もとは y=+0.95s）
+function drawMonsterSprite(ctx, type, s, o, e) {
+  const A = ENEMY_ART[type], im = e.im, ar = im.naturalWidth / im.naturalHeight;
+  const h = A.h ? A.h * s : A.w * s / ar, w = h * ar;
+  const heavy = type !== 'goblin' && type !== 'wolf';
+  const bob = Math.abs(Math.sin(o.walk)) * (heavy ? (type === 'boss' ? 1.6 : 2.4) : type === 'wolf' ? 1.4 : 1.6) * (o.air ? 1.8 : 1);
+  const sway = Math.sin(o.walk) * (heavy ? 0.035 : 0.06); // 歩くときの体のゆれ
+  let lean = sway;
+  if (heavy && o.swing >= 0) lean = (swingAngle(o.swing) + 0.5) * 0.12; // 振りかぶって（のけぞり）→振り下ろす（前のめり）
+  ctx.save(); ctx.translate(0, s * 0.95 - bob); ctx.rotate(lean); // 足もとを支点に傾ける
+  ctx.drawImage(o.flash ? e.white : im, -w / 2, -h, w, h);
+  ctx.restore();
+}
+
 // o = {walk(歩きの位相), flash, swing(0〜1 or -1=殴っていない)}。色は flash 中ぜんぶ白（当たった瞬間に白く光る）
 function drawMonster(ctx, type, s, o) {
+  const spr = enemySprite(type);
+  if (spr) { drawMonsterSprite(ctx, type, s, o, spr); return; }
   const F = o.flash, c = col => F ? '#fff' : col;
   const amp = o.air ? 1.8 : 1, w = Math.sin(o.walk) * amp, w2 = Math.sin(o.walk + Math.PI) * amp;
   ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
