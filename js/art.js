@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION } from './config.js';
 
 const particles = [];
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
@@ -255,7 +255,7 @@ function drawTowerBody(ctx, t, game, now) {
   const spr = towerSprite(t.type);
   if (spr) {
     const pull = t.type === 'archer' ? (t.cd > 0 ? Math.pow(Math.max(0, Math.min(1, 1 - t.cd / st.cooldown)), 1.5) : 0.1) : 0;
-    drawTowerSprite(ctx, t, spr, lv, { now, recoil, pull, charge: t.cd > 0 ? 1 - Math.min(1, t.cd / st.cooldown) : 0.5, face: Math.cos(t.angle) >= 0 ? 1 : -1, col: EVO_COLORS[game.mageLook(lv)] });
+    drawTowerSprite(ctx, t, spr, lv, { now, recoil, dmg: ratio < 0.8 ? Math.min(1, (0.8 - ratio) / 0.8) : 0, pull, charge: t.cd > 0 ? 1 - Math.min(1, t.cd / st.cooldown) : 0.5, face: Math.cos(t.angle) >= 0 ? 1 : -1, col: EVO_COLORS[game.mageLook(lv)] });
   } else if (t.type === 'archer') {
     const pull = t.cd > 0 ? Math.pow(Math.max(0, Math.min(1, 1 - t.cd / st.cooldown)), 1.5) : 0.1;
     drawArcherTower(ctx, lv, { face: Math.cos(t.angle) >= 0 ? 1 : -1, aim: Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(t.angle), Math.abs(Math.cos(t.angle))))), pull, recoil });
@@ -263,7 +263,7 @@ function drawTowerBody(ctx, t, game, now) {
     const look = game.mageLook(lv);
     drawMageTower(ctx, lv, { now, recoil, col: EVO_COLORS[look], charge: t.cd > 0 ? 1 - Math.min(1, t.cd / st.cooldown) : 0.5 });
   } else drawIceTower(ctx, lv, { now, recoil });
-  if (ratio < 0.8) { if (spr) { ctx.translate(0, -8); ctx.scale(1.45, 1.45); } drawDamage(ctx, t.type, ratio); }
+  if (ratio < 0.8) drawDamageFx(ctx, t, ratio, now);
   ctx.restore();
   drawStars(ctx, t.x, t.y + (TOWER_ART.foot + 8) * k, lv); // Lv=★の数
   if (t.type === 'mage' && game.mageLook(lv) > 0) drawMageEvo(ctx, t, game.mageLook(lv), now);
@@ -288,7 +288,7 @@ function towerSprite(type) {
   return im.complete && im.naturalWidth ? im : null;
 }
 // 絵を足もと(0,foot)にそろえて描く。呼び出し側で translate(t.x,t.y)+scale(Lvの大きさ)済み。
-// 絵の上に重ねる演出（撃つ動き・Lvの変化）もここ。ひび・欠けは呼び出し側（drawDamage）
+// 絵の上に重ねる演出（撃つ動き・Lvの変化）もここ。傷みの石かけら・土ぼこりは drawDamageFx
 function drawTowerSprite(ctx, t, im, lv, a) {
   const A = TOWER_ART[t.type], [x0, y0, x1, y1] = A.box, sc = A.h / (y1 - y0), cx = (x0 + x1) / 2, FOOT = TOWER_ART.foot;
   const P = (fx, fy) => [(fx - cx) * sc, FOOT + (fy - y1) * sc]; // 絵(1024基準)の座標→塔の座標
@@ -304,6 +304,7 @@ function drawTowerSprite(ctx, t, im, lv, a) {
   const dx = P(0, 0)[0], dy = P(0, 0)[1], dw = 1024 * sc;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, dx, dy - a.recoil * 1.5, dw, dw);
+  if (a.dmg > 0) { const dk = dullSprite(t.type, im); if (dk) { ctx.globalAlpha = 0.62 * a.dmg; ctx.drawImage(dk, dx, dy - a.recoil * 1.5, dw, dw); ctx.globalAlpha = 1; } } // 傷むほど暗くくすむ
   const [ox, oy] = P(512, 0); // 以降の重ね絵は塔の中心線(x=0)基準
   if (t.type === 'archer') { // 弓を引くと矢じりの光、放つと閃光
     const [fx, fy] = P(cx, 300), d = a.face;
@@ -429,22 +430,34 @@ function drawIceTower(ctx, lv, a) {
   }
 }
 
-// 傷んだ塔: HPが減るほどひび・欠け・足元のがれきが増える
-function drawDamage(ctx, type, r) {
-  const crack = pts => { line(ctx, pts.map(([x, y]) => [x + 0.8, y + 0.8]), 'rgba(255,255,255,.35)', 1.6); line(ctx, pts, '#15100c', 1.6); };
-  const chip = pts => poly(ctx, pts, '#2a2420');
-  crack([[-5, 14], [-1, 7], [-5, 1], [-1, -5]]);
-  if (r < 0.6) {
-    crack([[6, 15], [3, 8], [7, 2], [4, -4]]);
-    chip([[-14, 16], [-7, 16], [-11, 9]]);
-    chip([[8, 16], [14, 16], [12, 11]]);
+// 傷んだ塔: 絵を暗くくすませる（dullSprite）＋石のかけらがぽろぽろ落ち、土ぼこりがうっすら出る。
+// 粒は作らず時間から描くだけなので軽い（かけら最大5個＋ほこり3つ）。呼び出し側で translate(t.x,t.y)+scale(Lv) 済み
+const dullImgs = new Map();
+function dullSprite(type, im) { // くすんだ茶灰色にぬった版を最初に1回だけ作って使い回す
+  let c = dullImgs.get(type);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(58,46,38,0.85)'; g.fillRect(0, 0, c.width, c.height);
+    dullImgs.set(type, c);
   }
-  if (r < 0.35) {
-    crack([[-9, -2], [-4, -8], [-7, -13], [-2, -17]]);
-    crack([[1, 4], [5, -2], [2, -8]]);
-    chip([[4, -12], [10, -12], [8, -18]]);
-    for (const [x, y, w] of [[-17, 17, 3], [16, 17.5, 2.5], [-20, 15, 2]]) poly(ctx, [[x - w, y], [x, y - w], [x + w, y]], '#8a8680');
+  return c;
+}
+function drawDamageFx(ctx, t, r, now) {
+  const dmg = Math.min(1, (0.8 - r) / 0.8), seed = t.x * 0.13 + t.y * 0.07, top = -(TOWER_ART.h - TOWER_ART.foot) * 0.6, F = TOWER_ART.foot;
+  const n = r < 0.35 ? 5 : r < 0.6 ? 3 : 2;
+  ctx.save();
+  for (let i = 0; i < n; i++) { // 石のかけら: 塔の壁から落ちて足もとで消える
+    const per = 1.1 + (i % 3) * 0.35, u = ((now + seed * (i + 1) * 1.7) / per) % 1;
+    const x0 = (((seed * 7 + i * 3.7) % 1) - 0.5) * 22, y0 = top * (0.2 + 0.15 * ((i * 5) % 4)), y = y0 + u * u * (F - y0);
+    ctx.globalAlpha = u < 0.85 ? 1 : (1 - u) / 0.15; ctx.fillStyle = i % 2 ? '#8a8277' : '#6b645a';
+    ctx.fillRect(x0 + u * (i % 2 ? 4 : -4), y, 2.4 - (i % 2) * 0.6, 2 + (i % 3) * 0.4);
   }
+  for (let i = 0; i < 3; i++) { // 土ぼこり: 足もとからふわっと上がって消える
+    const u = ((now * 0.5 + i / 3 + seed) % 1), x = (i - 1) * 11 + Math.sin(now + i) * 3;
+    ctx.globalAlpha = 0.22 * dmg * Math.sin(u * Math.PI); ctx.fillStyle = '#b9a98e';
+    ctx.beginPath(); ctx.ellipse(x, F - 2 - u * 16, 6 + u * 8, 3.5 + u * 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // 魔法の塔の進化: 段が上がるほど、周りを回る魔法の玉・オーラ・星が増える
@@ -508,11 +521,16 @@ function drawMonsterSprite(ctx, type, s, o, e) {
   const A = ENEMY_ART[type], im = e.im, ar = im.naturalWidth / im.naturalHeight;
   const h = A.h ? A.h * s : A.w * s / ar, w = h * ar;
   const heavy = type !== 'goblin' && type !== 'wolf';
-  const bob = Math.abs(Math.sin(o.walk)) * (heavy ? (type === 'boss' ? 1.6 : 2.4) : type === 'wolf' ? 1.4 : 1.6) * (o.air ? 1.8 : 1);
-  const sway = Math.sin(o.walk) * (heavy ? 0.035 : 0.06); // 歩くときの体のゆれ
+  const M = o.m; // 個体ごとの歩き方（drawEnemy が渡す）。なければ従来どおり
+  const step = Math.abs(Math.sin(o.walk)); // 0=足が地面に着く瞬間
+  const air = o.air ? 1.8 : 1;
+  const bob = M ? Math.pow(step, M.hop > 0.5 ? 0.7 : 1) * M.bob * o.k * air : step * (heavy ? (type === 'boss' ? 1.6 : 2.4) : type === 'wolf' ? 1.4 : 1.6) * air;
+  const sway = Math.sin(o.walk) * (M ? M.tilt * o.k2 : heavy ? 0.035 : 0.06); // 歩くたびに体を左右にかたむける
   let lean = sway;
   if (heavy && o.swing >= 0) lean = (swingAngle(o.swing) + 0.5) * 0.12; // 振りかぶって（のけぞり）→振り下ろす（前のめり）
-  ctx.save(); ctx.translate(0, s * 0.95 - bob); ctx.rotate(lean); // 足もとを支点に傾ける
+  let sx = 1, sy = 1;
+  if (M && o.swing < 0 && !o.air) { const q = Math.pow(1 - step, 4) * M.squash * o.k; sy = 1 - q + (1 - Math.pow(1 - step, 4)) * M.squash * 0.35; sx = 1 + q * 0.7; } // 着地でつぶれ、空中で伸びる
+  ctx.save(); ctx.translate(0, s * 0.95 - bob); ctx.rotate(lean); ctx.scale(sx, sy); // 足もとを支点に傾ける・つぶす
   ctx.drawImage(o.flash ? e.white : im, -w / 2, -h, w, h);
   ctx.restore();
 }
@@ -611,14 +629,15 @@ function drawMonster(ctx, type, s, o) {
 function drawEnemy(ctx, e, game, now) {
   const def = ENEMIES[e.type], s = def.size;
   const sw = e.target && def.swing ? e.swingT / def.swing : -1;
-  const walk = e.dist / (s * 1.3) * 3.2; // 道を進んだ距離で足が動く（遅くなれば足もゆっくり）
+  const M = ENEMY_MOTION[e.type === 'goblin' || e.type === 'wolf' ? e.type : 'heavy'], k = 1 + ((e.jit ?? 0.5) - 0.5) * 2 * ENEMY_MOTION.var, k2 = 1 + ((e.jit2 ?? 0.5) - 0.5) * 2 * ENEMY_MOTION.var;
+  const walk = e.dist / (s * 1.3) * 3.2 * M.gait * k + (e.jit2 ?? 0) * 6.28; // 道を進んだ距離で足が動く（遅くなれば足もゆっくり）。速さ・位相は1体ずつ違う
   const alt = def.air ? AIR_ALT + Math.sin(now * 6 + e.id) * 3 : 0; // 空の敵は浮いている（影は地面）
   ctx.fillStyle = 'rgba(0,0,0,.3)';
   ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : def.air ? 0.8 : 1.1), s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
   let face = e.face || 1;
   if (e.target) face = e.target.x >= e.x ? 1 : -1; // 殴るときは塔の方を向く
   ctx.save(); ctx.translate(e.x, e.y - alt); ctx.scale(face, 1);
-  drawMonster(ctx, e.type, s, { walk, flash: e.flash > 0, swing: sw });
+  drawMonster(ctx, e.type, s, { walk, flash: e.flash > 0, swing: sw, m: M, k, k2 });
   ctx.restore();
   const top = e.y - alt - s * (def.boss ? 1.8 : e.type === 'wolf' ? 1.1 : 1.3);
   if (e.hp < e.maxHp || def.boss) { // HPバー（魔王は常に）

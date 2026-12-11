@@ -269,7 +269,7 @@ t('ステージ2は二股、ステージ6は2か所から来る。敵は交互�
     const g = new Game(i); assert.equal(g.roads.length, 2);
     const lanes = new Set(g.stage.spawns.map(s => s.lane)); assert.equal(lanes.size, 2);
     run(g, 20); assert.ok(new Set(g.enemies.map(e => e.lane)).size === 2, '両方の道に敵がいる');
-    for (const e of g.enemies) { const p = g.posOn(e, e.dist); assert.ok(Math.hypot(e.x - p.x, e.y - p.y) < 1e-6); }
+    for (const e of g.enemies) { const p = g.posOn(e, e.dist); assert.ok(Math.hypot(e.x - p.x, e.y - p.y) <= Math.abs(e.lat || 0) + 1e-6); }
   }
   assert.deepEqual(new Game(1).roads.map(r => Math.round(r.posAt(0).x)), [-20, -20], '二股は同じ入口');
   const s6 = new Game(5); assert.notDeepEqual(s6.roads[0].posAt(0), s6.roads[1].posAt(0), 'ステージ6は入口が別');
@@ -322,7 +322,7 @@ t('全ステージで塔を置いて敵がその道を歩く', () => {
     run(g, 12);
     assert.ok(g.enemies.length > 0 && g.enemies[0].dist > 0);
     const e = g.enemies[0], p = g.posOn(e, e.dist);
-    assert.ok(Math.hypot(e.x - p.x, e.y - p.y) < 1e-6);
+    assert.ok(Math.hypot(e.x - p.x, e.y - p.y) <= Math.abs(e.lat || 0) + 1e-6);
   }
 });
 t('魔法の塔のLv: 強化するほど爆発が広がり、吹き飛ばしが大きくなる。Lv3は旧・星砕きの塔', () => {
