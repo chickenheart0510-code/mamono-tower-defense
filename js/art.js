@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, ENEMY_ART } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART } from './config.js';
 
 const particles = [];
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
@@ -78,18 +78,11 @@ function bgImage(src) {
   if (!im) { im = new Image(); im.src = src; bgImages.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-// 絵に土台がない置き場に、石の土台をプログラムで描く（絵の土台と同じくらいの大きさ・色）
-function drawStoneBase(ctx, x, y) {
-  const s = 25; // 半分の大きさ（絵の土台は約50px四方）
-  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - s + 2, y - s + 3, s * 2, s * 2);
-  ctx.fillStyle = '#8f8c82'; ctx.fillRect(x - s, y - s, s * 2, s * 2);
-  ctx.strokeStyle = '#3f3c36'; ctx.lineWidth = 1.5; ctx.strokeRect(x - s, y - s, s * 2, s * 2);
-  ctx.fillStyle = '#b3b0a4'; ctx.fillRect(x - s + 6, y - s + 6, s * 2 - 12, s * 2 - 12);
-  ctx.strokeStyle = 'rgba(60,56,48,.6)'; ctx.lineWidth = 1; ctx.strokeRect(x - s + 6, y - s + 6, s * 2 - 12, s * 2 - 12);
-  ctx.beginPath(); // ふちの石のつぎ目
-  for (let k = -1; k <= 1; k += 2) for (const t of [-12, 0, 12]) { ctx.moveTo(x + t, y + k * s); ctx.lineTo(x + t, y + k * (s - 6)); ctx.moveTo(x + k * s, y + t); ctx.lineTo(x + k * (s - 6), y + t); }
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(110,150,70,.55)'; ctx.beginPath(); ctx.ellipse(x - 17, y + 16, 4, 2.5, 0, 0, 7); ctx.ellipse(x + 15, y - 18, 3.5, 2, 0, 0, 7); ctx.fill(); // こけ
+// 絵に土台がない置き場には、背景の絵の中の別の石の土台を切り取って貼る（BASE_CUT=背景の絵の中の切り取り範囲）
+function drawStoneBase(ctx, im, x, y) {
+  const { sx, sy, size } = BASE_CUT, k = WIDTH / im.naturalWidth, d = size * k;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, sx, sy, size, size, x - d / 2, y - d / 2, d, d);
 }
 function drawBackground(ctx, stage) {
   const im = stage.bg ? bgImage(stage.bg) : null;
@@ -98,7 +91,7 @@ function drawBackground(ctx, stage) {
   if (!cv) {
     cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT;
     const c = cv.getContext('2d');
-    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, ...stage.pads[i])); }
+    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i])); }
     else paintBackground(c, stage);
     bgCache.set(key, cv);
   }
@@ -198,10 +191,27 @@ function drawTower(ctx, t, game, now) {
   ctx.restore();
 }
 
-function drawTowerBody(ctx, t, game, now) {
-  const def = TOWERS[t.type];
-  if (t.broken) { // 壊れた塔: 崩れた石とがれきの山、細い煙。修理費を表示
-    const x = t.x, y = t.y;
+// ---- がれきの絵（images/rubble-*.png）。読めるまではプログラム描きで代用 ----
+const rubbleImgs = new Map();
+function rubbleSprite(type) {
+  let im = rubbleImgs.get(type);
+  if (!im) { im = new Image(); im.src = RUBBLE_ART[type].src; rubbleImgs.set(type, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+// 絵のがれきを足もと(置き場の中心から foot 下)にそろえて描く。魔法の塔は紫にうっすら脈打って光る
+function drawRubbleSprite(ctx, t, im, now) {
+  const A = RUBBLE_ART[t.type], [x0, y0, x1, y1] = A.box, sc = RUBBLE_ART.w / (x1 - x0), FOOT = TOWER_ART.foot;
+  const dx = t.x - ((x0 + x1) / 2) * sc, dy = t.y + FOOT - y1 * sc;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(t.x, t.y + FOOT - 3, RUBBLE_ART.w * 0.42, 6, 0, 0, Math.PI * 2); ctx.fill();
+  if (A.glow) {
+    const cy = t.y + FOOT - (y1 - y0) * sc * 0.45, g = ctx.createRadialGradient(t.x, cy, 2, t.x, cy, RUBBLE_ART.w * 0.6), pu = 0.7 + 0.3 * Math.sin(now * 3);
+    g.addColorStop(0, `rgba(${A.glow},${0.55 * pu})`); g.addColorStop(1, `rgba(${A.glow},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, cy, RUBBLE_ART.w * 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, dx, dy, 1024 * sc, 1024 * sc);
+}
+function drawRubbleCode(ctx, x, y) {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 15, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
     ctx.lineJoin = 'round'; ctx.lineWidth = 1.2; ctx.strokeStyle = '#1a1612';
     for (const [pts, c] of [
@@ -212,12 +222,19 @@ function drawTowerBody(ctx, t, game, now) {
     }
     ctx.fillStyle = '#4a3a2a'; ctx.save(); ctx.translate(x + 15, y + 2); ctx.rotate(-0.5); ctx.fillRect(-9, -2, 18, 3.5); ctx.restore(); // 折れた木材
     ctx.fillStyle = '#3a342c'; for (const [px, py] of [[-26, 17], [-18, 18], [20, 18], [28, 16]]) ctx.fillRect(x + px, y + py - 2, 4, 3);
+}
+
+function drawTowerBody(ctx, t, game, now) {
+  const def = TOWERS[t.type];
+  if (t.broken) { // 壊れた塔: がれきの絵（読めるまではプログラム描き）、細い煙。修理費を表示
+    const x = t.x, y = t.y, rub = rubbleSprite(t.type);
+    if (rub) drawRubbleSprite(ctx, t, rub, now); else drawRubbleCode(ctx, x, y);
     for (let i = 0; i < 2; i++) { const ph = (artTime * 0.5 + i / 2) % 1; ctx.globalAlpha = 0.3 * (1 - ph); ctx.fillStyle = '#666'; ctx.beginPath(); ctx.arc(x + 2 + Math.sin(ph * 4 + i) * 4, y - 6 - ph * 22, 3 + ph * 5, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1;
     const cost = game.repairCost(t.pad), ok = game.gold >= cost;
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 22);
-    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 22);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 28);
+    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 28);
     return;
   }
   const lv = t.lv || 1, k = TOWER_UPGRADE.levels[lv - 1].size, LVCOL = ['#fff', '#cfe8ff', '#ffd84a'][lv - 1];
