@@ -435,6 +435,18 @@ export const SOUND = {
   maxVoices: 14,        // 同時に鳴らす音の上限（大量撃破でも割れない）
 };
 
+// 敵の絵（images/enemy-*.png は1024x1024の透明背景。余白を切って軽くした *-s.png を使う。右向き、左へ行くときは art.js が左右反転）
+// k=絵の大きさ。ENEMIES の size に対する倍率（w=横幅基準 / h=高さ基準）。足もとは敵の足の位置（中心の下 size*0.95）にそろえる。
+// 剣のオーク・トロルはオークの絵を色違いにしたもの。コウモリは絵がないのでプログラム描きのまま
+export const ENEMY_ART = {
+  goblin:   { src: 'images/enemy-goblin-s.png',     h: 3.0 },
+  wolf:     { src: 'images/enemy-wolf-s.png',       w: 4.6 },
+  orc:      { src: 'images/enemy-orc-s.png',        h: 3.2 },
+  swordorc: { src: 'images/enemy-swordorc-s.png',   h: 3.2 },
+  troll:    { src: 'images/enemy-troll-s.png',      h: 3.3 },
+  boss:     { src: 'images/enemy-demon-king-s.png', h: 3.3 },
+};
+
 // 塔の絵（images/tower-*.png は1024x1024。軽くした 384x384 の *-s.png を使う）
 // box=絵の中の塔の範囲[左,上,右,下]（1024基準）。h=画面での塔の高さ(px)、foot=足もとが置き場の中心より何px下か。
 // 3つの塔の高さと足もとをここでそろえる（弓兵は絵が小さめ・足もとが上なのでboxで補正している）
