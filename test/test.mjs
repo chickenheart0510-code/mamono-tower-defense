@@ -181,7 +181,7 @@ t('難しさ別ボット: ふつう・むずかしい=勝つ / 鬼=少し抜け�
   assert.equal(bot(null, true, true, 'normal').state, 'won');
   assert.equal(playStage(0, 'hard', true).state, 'won');
   const o = playStage(0, 'oni', true);
-  assert.ok(o.leaked > 0 && o.maxDist > PATH_LENGTH * 0.99, '鬼は少し抜けてくる（簡易ボットは勝つか負けるかギリギリ）');
+  assert.ok(o.leaked > 0 && o.maxDist > o.pathLength * 0.99, '鬼は少し抜けてくる（簡易ボットは勝つか負けるかギリギリ）');
 });
 
 t('入口の10%には塔を置けない（チュートリアル・全ステージ）', () => {

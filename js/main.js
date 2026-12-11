@@ -15,6 +15,14 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); }
 migrateSave(save);
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
+// 門でライフが1つ減るたびに、❤のところへ「−n」を飛ばして数字を弾ませる
+art.setLifeHandler(n => {
+  const el = $('lives'), pop = document.createElement('span');
+  pop.className = 'lifepop'; pop.textContent = `−${n}`; el.appendChild(pop);
+  setTimeout(() => pop.remove(), 900);
+  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+});
+
 let selPad = -1; // 強化・売却パネルを開いている塔の置き場
 let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal', stageIndex = 0;
 const unlocked = () => Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
@@ -229,7 +237,7 @@ function frame(nowMs) {
     $('tp-up').classList.toggle('glow', !!hint && hint.button === 'up');
     $('tp-fix').classList.toggle('glow', !!hint && hint.button === 'fix');
     $('gold').textContent = `💰 ${Math.floor(game.gold)}`;
-    $('lives').textContent = `❤ ${game.lives}`;
+    { const el = $('lives'), txt = `❤ ${game.lives + art.pendingLoss()}`; if (!el.firstChild || el.firstChild.nodeType !== 3) el.prepend(document.createTextNode(txt)); else if (el.firstChild.data !== txt) el.firstChild.data = txt; } // 門の演出に合わせて1つずつ減る
     const shown = Math.min(game.wave + 1, game.waveCount);
     const next = !game.waveStarted ? `開始まで ${Math.max(0, Math.ceil(-game.waveT))}秒` : game.resting ? `次の波まで ${Math.ceil(game.restLeft)}秒` : '戦闘中';
     $('timer').textContent = `WAVE ${game.resting ? Math.min(game.wave + 2, game.waveCount) : shown} / ${game.waveCount}　${next}`;

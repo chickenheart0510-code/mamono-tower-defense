@@ -1,9 +1,33 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE } from './config.js';
+import { makePath } from './game.js';
 
 const particles = [];
+// 砦の門: 敵が着くと中に入って消え、門が揺れて赤く光り、「−n」が出る。同時に着いても1体ずつ順にライフが減って見える
+const leakQueue = [];      // 順番待ちの演出 {at, ev}
+const gateHit = new Map(); // 門ごとの、最後に当たった時刻
+let lastLeakAt = 0, lifeHandler = null;
+export function setLifeHandler(fn) { lifeHandler = fn; }
+export function pendingLoss() { return leakQueue.reduce((a, q) => a + q.ev.n, 0); } // まだ演出していない減りぶん（HUDを演出に合わせる）
+const gateKey = (x, y) => Math.round(x) + ',' + Math.round(y);
+function gateOf(path) { const r = makePath(path); return r.posAt(Math.max(1, r.length - GATE.back)); }
+// 背景の絵がないステージの砦: 道の終点に石の壁と門を描く（ステージ1は背景の絵に砦がある）
+function drawCastleGate(ctx, gx, gy, th) {
+  const wall = '#8d8a92', dark = '#5f5c66', R = 74;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(gx - 6, gy - R + 8, WIDTH, R * 2);
+  ctx.fillStyle = wall; ctx.fillRect(gx, gy - R, WIDTH, R * 2);
+  ctx.strokeStyle = dark; ctx.lineWidth = 2;
+  for (let y = gy - R + 12; y < gy + R; y += 16) { ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(WIDTH, y); ctx.stroke(); }
+  for (const cy of [gy - R, gy + R]) { // 角の塔
+    ctx.fillStyle = '#a7a4ad'; ctx.beginPath(); ctx.arc(gx + 8, cy, 24, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(gx + 8, cy, 10, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#2a1a14'; ctx.beginPath(); ctx.moveTo(gx - 2, gy + 30); ctx.lineTo(gx - 2, gy - 8); ctx.arc(gx + 18, gy - 8, 20, Math.PI, 0); ctx.lineTo(gx + 38, gy + 30); ctx.closePath(); ctx.fill(); // 門のあな
+  ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = th.dark ? '#8a1a2e' : '#b83a3a'; ctx.fillRect(gx + 44, gy - 52, 4, 20); ctx.fillRect(gx + 44, gy + 32, 4, 20); // 旗の柱
+}
 let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経過時間）
 const shotAt = new Map(); // 塔ごとの最後に撃った時刻
 let flash = 0;
@@ -65,11 +89,9 @@ function paintBackground(ctx, stage) {
     ctx.fillStyle = g; ctx.fillRect(600, 0, 360, 240);
     ctx.fillStyle = '#eef3ff'; ctx.beginPath(); ctx.arc(840, 90, 20, 0, 7); ctx.fill();
   }
-  // 入口と出口の目印
-  for (const p of paths) {
-    const [ex, ey] = p[p.length - 1], gx = Math.min(WIDTH - 14, Math.max(14, ex)), gy = Math.min(HEIGHT - 14, Math.max(14, ey));
-    ctx.fillStyle = 'rgba(255,60,60,.28)'; ctx.beginPath(); ctx.arc(gx, gy, PATH_WIDTH / 2 + 4, 0, 7); ctx.fill();
-  }
+  // 出口（砦の門）
+  const seen = new Set();
+  for (const p of paths) { const g = gateOf(p), k = gateKey(g.x, g.y); if (!seen.has(k)) { seen.add(k); drawCastleGate(ctx, g.x, g.y, th); } }
 }
 // 絵の背景（stage.bg）。読み込み中はプログラム描きの背景で代用し、読めたら絵に切り替える
 const bgImages = new Map();
@@ -818,7 +840,11 @@ export function onEvent(ev) {
     }
     case 'ultimate': flash = 0.7; shake = 0.8; break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
-    case 'leak': flash = Math.max(flash, 0.15); break;
+    case 'leak': { // 順番に1体ずつ門へ入る演出を予約（同時に着いても減りが1つずつ見える）
+      lastLeakAt = Math.min(Math.max(lastLeakAt + GATE.queue, artTime), artTime + GATE.queueMax);
+      leakQueue.push({ at: lastLeakAt, ev });
+      break;
+    }
     case 'towerHit': break;
     case 'smash': { // こん棒が当たった瞬間: 白い衝撃・火花・破片（塔の揺れは render 側）
       const k = ev.big ? 2 : 1;
@@ -851,8 +877,31 @@ export function onEvent(ev) {
   }
 }
 
+function playLeak(ev) {
+  gateHit.set(gateKey(ev.gx, ev.gy), artTime);
+  particles.push({ enter: true, type: ev.enemy, face: ev.face || 1, x: ev.x, y: ev.y, gx: ev.gx, gy: ev.gy, life: GATE.enter, max: GATE.enter });
+  particles.push({ text: `−${ev.n}`, x: ev.gx - 6, y: ev.gy - 34, vx: 0, vy: -48, life: 1, max: 1, size: 24 + ev.n * 3, color: '#ff4a4a' });
+  burst(ev.gx + 10, ev.gy, '#ff5a4a', 8, 200, 0.4, 3);
+  flash = Math.max(flash, 0.12); shake = Math.max(shake, 0.12);
+  if (lifeHandler) lifeHandler(ev.n);
+}
+// 門: 当たった直後は少し揺れて赤く光る
+function drawGates(ctx, game) {
+  for (const [k, t] of gateHit) {
+    const a = 1 - (artTime - t) / GATE.shake;
+    if (a <= 0) { gateHit.delete(k); continue; }
+    const [gx, gy] = k.split(',').map(Number), sx = Math.sin(artTime * 60) * 4 * a;
+    const g = ctx.createRadialGradient(gx + 14, gy, 4, gx + 14, gy, 70);
+    g.addColorStop(0, `rgba(255,50,40,${0.75 * a})`); g.addColorStop(1, 'rgba(255,50,40,0)');
+    ctx.fillStyle = g; ctx.fillRect(gx - 60, gy - 80, 150, 160);
+    ctx.save(); ctx.translate(sx, 0); ctx.strokeStyle = `rgba(255,70,60,${a})`; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(gx - 2, gy + 30); ctx.lineTo(gx - 2, gy - 8); ctx.arc(gx + 18, gy - 8, 20, Math.PI, 0); ctx.lineTo(gx + 38, gy + 30); ctx.stroke(); ctx.restore();
+  }
+}
+
 export function updateEffects(dt) {
   artTime += dt;
+  while (leakQueue.length && leakQueue[0].at <= artTime) playLeak(leakQueue.shift().ev);
   for (const p of particles) {
     p.life -= dt;
     if (p.body) updateBody(p, dt);
@@ -860,7 +909,7 @@ export function updateEffects(dt) {
     else if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
     else if (p.body || p.puff) { /* 上で更新済み */ }
-    else if (!p.ring && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost && !p.pillar) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    else if (!p.ring && !p.enter && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost && !p.pillar) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
   comboTime -= dt; if (comboTime <= 0) combo = 0;
@@ -878,7 +927,7 @@ export function drawCutsceneBoss(ctx, x, y, walk, alpha, face = 1) {
   ctx.restore();
 }
 
-export function clearEffects() { shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
+export function clearEffects() { leakQueue.length = 0; gateHit.clear(); lastLeakAt = 0; shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
@@ -901,7 +950,8 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
   if (ui.hintPad >= 0 && game.pads[ui.hintPad]) drawHintRing(ctx, game.pads[ui.hintPad][0], game.pads[ui.hintPad][1], now);
-  for (const e of game.enemies) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); }
+  for (const e of [...game.enemies].sort((a, b) => a.y - b.y)) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); } // 手前（下）の敵ほど前に描く
+  drawGates(ctx, game);
   for (const p of game.projectiles) drawProjectile(ctx, p);
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
@@ -913,6 +963,11 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
       ctx.beginPath(); ctx.ellipse(p.x, p.y0 + p.size * 0.95, p.size * (1.1 - Math.min(0.5, hh / 300)), p.size * 0.28, 0, 0, Math.PI * 2); ctx.fill();
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(p.face * p.sx, p.sy);
       drawMonster(ctx, p.type, p.size, { walk: p.walk, flash: p.flash, swing: p.air ? 0.5 : -1, air: p.air });
+      ctx.restore();
+    } else if (p.enter) { // 門に吸い込まれて、すっと消える
+      const k = 1 - a, sc = 1 - 0.55 * k, ex = p.x + (p.gx + 16 - p.x) * k, ey = p.y + (p.gy - p.y) * k, s = ENEMIES[p.type].size;
+      ctx.globalAlpha = a; ctx.save(); ctx.translate(ex, ey); ctx.scale(p.face * sc, sc);
+      drawMonster(ctx, p.type, s, { walk: k * 6, flash: false, swing: -1, air: !!ENEMIES[p.type].air });
       ctx.restore();
     } else if (p.puff) { // 砂煙
       ctx.fillStyle = p.color; ctx.globalAlpha = a * 0.7;

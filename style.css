@@ -92,3 +92,9 @@ button.glow{border-color:#ffd84a;box-shadow:0 0 0 3px rgba(255,216,74,.6),0 0 18
   #overlay .logo{font-size:clamp(24px,6vw,44px)}
   #overlay .startbtn{align-self:flex-end;margin-right:9%;font-size:clamp(15px,3vw,22px);padding:.3em 1.8em}
 }
+
+#lives{position:relative}
+#lives.hit{animation:lifehit .35s}
+@keyframes lifehit{0%{transform:scale(1.5);color:#f55}100%{transform:scale(1);color:inherit}}
+.lifepop{position:absolute;left:0;top:100%;color:#ff4a4a;font-weight:bold;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;animation:lifepop .9s ease-out forwards}
+@keyframes lifepop{0%{transform:translateY(-10px);opacity:1}100%{transform:translateY(22px);opacity:0}}
