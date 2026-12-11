@@ -468,3 +468,12 @@ export const TOWER_ART = {
   mage:   { src: 'images/tower-mage-s.png',   box: [270, 74, 758, 939],  h: 68 },
   ice:    { src: 'images/tower-ice-s.png',    box: [233, 52, 810, 942],  h: 66 },
 };
+
+// 敵の歩き方（見た目）。gait=歩きの1歩の速さ(大きいほど足が速い)、bob=上下のはね、squash=着地でつぶれる量、tilt=左右のかたむき、hop=ぴょんぴょん度(0〜1)
+// 個体差 var=±の割合（速さ・ゆれがばらばらになる）。lat=道の幅の中での左右ずらし(px、体の大きさにかける)、spdVar=歩く速さの個体差
+export const ENEMY_MOTION = {
+  goblin: { gait: 1.5, bob: 2.2, squash: 0.10, tilt: 0.09, hop: 0.2 }, // ちょこちょこ小走り
+  wolf:   { gait: 0.9, bob: 5.0, squash: 0.16, tilt: 0.05, hop: 1.0 }, // ぴょんぴょん跳ねる
+  heavy:  { gait: 0.6, bob: 1.6, squash: 0.07, tilt: 0.045, hop: 0 },  // オーク・魔王・トロル: ゆっくりどっしり
+  var: 0.18, lat: 0.55, latMax: 12, spdVar: 0.06,
+};
