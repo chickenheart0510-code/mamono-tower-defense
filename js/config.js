@@ -19,9 +19,11 @@ export const PADS = [
 ];
 
 // ステージ1の置き場。絵の土台に合わせ、右の2か所だけ PADS から動かした（番号は PADS と同じ）
-//  [860,300]→[840,250] 絵の土台に合わせた / [860,490]→[800,490] 絵では崖と壁なので近くの草地へ（石の土台は art.js が描く）
+//  [860,300]→[840,250] 絵の土台に合わせた / [860,490]→[800,490] 絵では崖と壁なので近くの草地へ（石の土台は背景から切り取って art.js が貼る）
 export const STAGE1_PADS = PADS.map((p, i) => (i === 12 ? [840, 250] : i === 13 ? [800, 490] : p));
-export const STAGE1_DRAWN_BASES = [13]; // 絵に土台がなく、プログラムで石の土台を描く置き場の番号
+export const STAGE1_DRAWN_BASES = [13]; // 絵に土台がなく、背景の別の土台を切り取って貼る置き場の番号
+// 貼る土台の切り取り範囲（背景の絵 1344x756 の中。右上の土台の中心(1176,351)・影を含む正方形）
+export const BASE_CUT = { sx: 1138, sy: 314, size: 76 };
 
 export const TOWERS = {
   archer: {
@@ -445,6 +447,16 @@ export const ENEMY_ART = {
   swordorc: { src: 'images/enemy-swordorc-s.png',   h: 3.2 },
   troll:    { src: 'images/enemy-troll-s.png',      h: 3.3 },
   boss:     { src: 'images/enemy-demon-king-s.png', h: 3.3 },
+};
+
+// 壊れた塔のがれきの絵（images/rubble-*.png は1024x1024・まわり透明）。
+// box=絵の中のがれきの範囲[左,上,右,下]（1024基準）。w=画面での横幅(px)。置き場の石の土台(約50px)から大きくはみ出さない幅にする
+// glow=がれきのうっすらした光(RGB)。魔法の塔は紫が少なく弓兵と見分けにくいので紫に光らせる
+export const RUBBLE_ART = {
+  w: 54,
+  archer: { src: 'images/rubble-archer.png', box: [70, 304, 948, 846] },
+  ice:    { src: 'images/rubble-ice.png',    box: [90, 352, 934, 834] },
+  mage:   { src: 'images/rubble-mage.png',   box: [72, 328, 934, 858], glow: '190,110,255' },
 };
 
 // 塔の絵（images/tower-*.png は1024x1024。軽くした 384x384 の *-s.png を使う）
