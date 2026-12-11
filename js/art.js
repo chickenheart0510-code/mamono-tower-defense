@@ -157,6 +157,28 @@ function drawRepairBar(ctx, t, game) {
 }
 
 const SHAKE_TIME = 0.3;
+// 煙: 粒を作らず時間から位置を決めるだけ（塔ごと3つの丸。HPが少ないほど濃い）
+function drawSmoke(ctx, t, now) {
+  const lv = t.lv || 1, top = towerTop(t, lv), dark = t.hp / t.maxHp <= TOWER_HP.warnRatio ? 0.55 : 0.35;
+  ctx.fillStyle = '#555';
+  for (let i = 0; i < 3; i++) {
+    const ph = (now * 0.6 + i / 3 + (t.x * 0.013 % 1)) % 1;
+    ctx.globalAlpha = dark * (1 - ph);
+    ctx.beginPath(); ctx.arc(t.x + Math.sin(ph * 5 + i) * 5 + ph * 6, t.y - top * 0.55 - ph * 34, 3.5 + ph * 7, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+// 足もとの★（Lv=★の数）。小さい画面でも見えるよう、黒ふちつきで大きめ
+function drawStars(ctx, x, y, n) {
+  const R = 6.5, gap = 14, x0 = x - (n - 1) * gap / 2;
+  ctx.lineJoin = 'round'; ctx.lineWidth = 2.4; ctx.strokeStyle = '#000';
+  ctx.fillStyle = ['#fff3a0', '#ffe14a', '#ffc21a'][n - 1];
+  for (let i = 0; i < n; i++) {
+    ctx.beginPath();
+    for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, r = j % 2 ? R * 0.45 : R; ctx.lineTo(x0 + i * gap + Math.cos(a) * r, y + Math.sin(a) * r); }
+    ctx.closePath(); ctx.stroke(); ctx.fill();
+  }
+}
 function drawTower(ctx, t, game, now) {
   const k = (game.time - (t.smashAt ?? -99)) / SHAKE_TIME; // 殴られた瞬間の揺れ
   const hit = game.isUnderAttack(t) && !t.broken;
@@ -167,28 +189,46 @@ function drawTower(ctx, t, game, now) {
     ctx.beginPath(); ctx.arc(t.x, t.y - 6, 26, 0, Math.PI * 2); ctx.stroke();
   }
   drawTowerBody(ctx, t, game, now);
-  if (k >= 0 && k < 0.35) { ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - k / 0.35)})`; ctx.beginPath(); ctx.arc(t.x, t.y - 6, 18, 0, Math.PI * 2); ctx.fill(); }
+  if (k >= 0 && k < 0.5 && !t.broken) { // 殴られた瞬間: 塔が赤く光る（塔の上に重ねる）
+    const kk = (t.lv || 1) >= 2 ? TOWER_UPGRADE.levels[(t.lv || 1) - 1].size : 1, f = 1 - k / 0.5;
+    ctx.fillStyle = `rgba(255,40,30,${0.55 * f})`; ctx.beginPath(); ctx.ellipse(t.x, t.y - 12 * kk, 20 * kk, 30 * kk, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (!t.broken && t.hp / t.maxHp <= 0.5) drawSmoke(ctx, t, now); // HPが減ると煙
   drawRepairBar(ctx, t, game);
   ctx.restore();
 }
 
 function drawTowerBody(ctx, t, game, now) {
   const def = TOWERS[t.type];
-  if (t.broken) { // 壊れた塔: 灰色の瓦礫。修理費を表示
-    ctx.fillStyle = '#444'; ctx.fillRect(t.x - 14, t.y - 2, 28, 18);
-    ctx.fillStyle = '#777';
-    ctx.beginPath(); ctx.moveTo(t.x - 14, t.y - 2); ctx.lineTo(t.x - 4, t.y - 12); ctx.lineTo(t.x + 2, t.y - 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(t.x + 4, t.y - 2); ctx.lineTo(t.x + 12, t.y - 8); ctx.lineTo(t.x + 14, t.y - 2); ctx.fill();
+  if (t.broken) { // 壊れた塔: 崩れた石とがれきの山、細い煙。修理費を表示
+    const x = t.x, y = t.y;
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 15, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.lineJoin = 'round'; ctx.lineWidth = 1.2; ctx.strokeStyle = '#1a1612';
+    for (const [pts, c] of [
+      [[[-22, 16], [-14, 6], [-6, 16]], '#6a665e'], [[[-8, 16], [-2, 0], [8, 3], [14, 16]], '#8a867c'],
+      [[[10, 16], [18, 8], [24, 16]], '#6a665e'], [[[-14, 6], [-6, -4], [2, 6]], '#9a968c'],
+      [[[-1, 4], [6, -5], [10, 4]], '#7a766c']]) {
+      ctx.fillStyle = c; ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(x + px, y + py) : ctx.moveTo(x + px, y + py)); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#4a3a2a'; ctx.save(); ctx.translate(x + 15, y + 2); ctx.rotate(-0.5); ctx.fillRect(-9, -2, 18, 3.5); ctx.restore(); // 折れた木材
+    ctx.fillStyle = '#3a342c'; for (const [px, py] of [[-26, 17], [-18, 18], [20, 18], [28, 16]]) ctx.fillRect(x + px, y + py - 2, 4, 3);
+    for (let i = 0; i < 2; i++) { const ph = (artTime * 0.5 + i / 2) % 1; ctx.globalAlpha = 0.3 * (1 - ph); ctx.fillStyle = '#666'; ctx.beginPath(); ctx.arc(x + 2 + Math.sin(ph * 4 + i) * 4, y - 6 - ph * 22, 3 + ph * 5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
     const cost = game.repairCost(t.pad), ok = game.gold >= cost;
     ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 20);
-    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 20);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 22);
+    ctx.fillStyle = ok ? '#ffe36a' : '#ff8a8a'; ctx.fillText(t.repairing > 0 ? '修理中' : `🔧${cost}G`, t.x, t.y - 22);
     return;
   }
   const lv = t.lv || 1, k = TOWER_UPGRADE.levels[lv - 1].size, LVCOL = ['#fff', '#cfe8ff', '#ffd84a'][lv - 1];
   if (lv >= 2) { // 強化: 足元の光。Lvが上がるほど塔が大きく、輝く
     ctx.save(); ctx.globalAlpha = 0.18 + 0.08 * Math.sin(now * 4);
     ctx.fillStyle = LVCOL; ctx.beginPath(); ctx.ellipse(t.x, t.y + 12, 18 * k + 6, 8 * k + 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (lv >= 3) { // Lv3: まわりがうっすら金色に光る
+    const g = ctx.createRadialGradient(t.x, t.y - 8 * k, 6, t.x, t.y - 8 * k, 44 * k), pu = 0.8 + 0.2 * Math.sin(now * 3);
+    g.addColorStop(0, `rgba(255,216,74,${0.22 * pu})`); g.addColorStop(1, 'rgba(255,216,74,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, t.y - 8 * k, 44 * k, 0, Math.PI * 2); ctx.fill();
   }
   const st = game.towerStats(t.type, lv);
   const kick = artTime - (shotAt.get(towerKey(t)) ?? -9), recoil = Math.max(0, 1 - kick / 0.3);
@@ -208,13 +248,7 @@ function drawTowerBody(ctx, t, game, now) {
   } else drawIceTower(ctx, lv, { now, recoil });
   if (ratio < 0.8) { if (spr) { ctx.translate(0, -8); ctx.scale(1.45, 1.45); } drawDamage(ctx, t.type, ratio); }
   ctx.restore();
-  if (lv >= 2) { // Lvの印（右上に ▲ を段数ぶん）
-    ctx.fillStyle = LVCOL; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-    for (let i = 0; i < lv - 1; i++) {
-      const bx = t.x + 18 * k, by = t.y + 8 - i * 9;
-      ctx.beginPath(); ctx.moveTo(bx - 5, by + 4); ctx.lineTo(bx, by - 5); ctx.lineTo(bx + 5, by + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-  }
+  drawStars(ctx, t.x, t.y + (TOWER_ART.foot + 8) * k, lv); // Lv=★の数
   if (t.type === 'mage' && game.mageLook(lv) > 0) drawMageEvo(ctx, t, game.mageLook(lv), now);
   if (t.hp < t.maxHp) { // 傷んだときだけHPバー（塔の足元）
     const low = ratio <= TOWER_HP.warnRatio, by = t.y + 19 * k;
@@ -735,13 +769,14 @@ export function onEvent(ev) {
     }
     case 'towerWarn': particles.push({ ring: true, x: ev.x, y: ev.y, r: 36, life: 0.5, max: 0.5, color: '#ff4040' });
       particles.push({ text: '⚠', x: ev.x, y: ev.y - 34, vx: 0, vy: -20, life: 1.2, max: 1.2, size: 26, color: '#ff4040' }); break;
-    case 'towerBreak': burst(ev.x, ev.y, '#777', 24, 260, 0.6, 4); shake = Math.max(shake, 0.3); break;
+    case 'towerBreak': burst(ev.x, ev.y, '#777', 24, 260, 0.6, 4); dust(ev.x, ev.y, 8, 16, '#8a8680'); shake = Math.max(shake, 0.3); break;
     case 'repair': burst(ev.x, ev.y, '#8f8', 14, 140, 0.5, 3); particles.push({ ring: true, x: ev.x, y: ev.y, r: 30, life: 0.35, max: 0.35, color: '#8f8' }); break;
     case 'upgrade': // 強化: 光の柱と輪、「Lv◯!」
       particles.push({ ring: true, x: ev.x, y: ev.y, r: 44, life: 0.45, max: 0.45, color: '#ffd84a' });
       particles.push({ ring: true, x: ev.x, y: ev.y, r: 70, life: 0.6, max: 0.6, color: '#fff' });
       burst(ev.x, ev.y - 6, '#ffd84a', 24 + ev.lv * 10, 260, 0.6, 4);
-      particles.push({ text: `Lv${ev.lv}!`, x: ev.x, y: ev.y - 44, vx: 0, vy: -40, life: 1, max: 1, size: 22 + ev.lv * 4, color: '#ffd84a' });
+      particles.push({ pillar: true, x: ev.x, y: ev.y + 14, life: 0.9, max: 0.9 });
+      particles.push({ text: 'LEVEL UP!', x: ev.x, y: ev.y - 50, vx: 0, vy: -38, life: 1.2, max: 1.2, size: 20 + ev.lv * 3, color: '#ffe14a' });
       shake = Math.max(shake, 0.15); break;
     case 'sell':
       burst(ev.x, ev.y, '#ffd84a', 14, 180, 0.5, 4);
@@ -759,7 +794,7 @@ export function updateEffects(dt) {
     else if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
     else if (p.body || p.puff) { /* 上で更新済み */ }
-    else if (!p.ring && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    else if (!p.ring && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost && !p.pillar) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
   comboTime -= dt; if (comboTime <= 0) combo = 0;
@@ -832,6 +867,11 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
         ctx.strokeStyle = c; ctx.lineWidth = w * a; ctx.globalAlpha = a;
         ctx.beginPath(); p.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
       }
+    } else if (p.pillar) { // 光の柱: 一瞬で立ち上がり、細くなって消える
+      const w = 18 * (0.4 + 0.6 * a), h = 190, g = ctx.createLinearGradient(0, p.y - h, 0, p.y);
+      g.addColorStop(0, 'rgba(255,240,150,0)'); g.addColorStop(1, 'rgba(255,230,110,0.9)');
+      ctx.fillStyle = g; ctx.fillRect(p.x - w, p.y - h, w * 2, h);
+      ctx.fillStyle = '#fff'; ctx.globalAlpha = a * 0.8; ctx.fillRect(p.x - w * 0.35, p.y - h * 0.8, w * 0.7, h * 0.8);
     } else if (p.blast) { // 爆発の範囲を示す光る円
       ctx.fillStyle = p.color; ctx.globalAlpha = a * 0.35;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
