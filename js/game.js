@@ -1,5 +1,5 @@
 // ゲームロジック。描画・DOMには依存しない（Nodeでテスト可能）。
-import { PATH, TOWERS, TOWER_UPGRADE, PAD_LOCK, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, AIR_ALT, ENEMY_MOTION, stageFor } from './config.js';
+import { PATH, TOWERS, TOWER_UPGRADE, PAD_LOCK, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, ULTIMATE, STRIKE, START, WAVES, DIFFICULTY, KNOCK_RESIST, AIR_ALT, ENEMY_MOTION, GATE, stageFor } from './config.js';
 
 // 道（折れ線）から「進んだ距離 → 座標」を引く関数と全長を作る
 export function makePath(path) {
@@ -56,8 +56,10 @@ export class Game {
     this.lockedPads = new Set(lk.locked);   // 入口に近くて塔を置けない置き場
     this.lockZones = lk.prefixes;           // 置けない範囲の道（描画用）
     this.roads = (this.stage.paths || [this.stage.path]).map(makePath); // 道が2本以上のステージは敵が lane ごとの道を歩く
+    this.goalDist = this.roads.map(r => Math.max(1, r.length - GATE.back)); // 門までの距離（これ以上は歩かない）
+    this.gates = this.goalDist.map((d, i) => this.roads[i].posAt(d)); // 門の場所
     this.posAt = this.roads[0].posAt;
-    this.pathLength = this.roads[0].length;
+    this.pathLength = this.goalDist[0];
     this.maxDist = 0; // 敵が道のどこまで来たか（最大の進行距離）
     this.state = 'playing'; // playing | won | lost
     this.time = 0;
@@ -197,7 +199,7 @@ export class Game {
     return Math.max(0, e.dist - d);
   }
   // 敵が道を歩いた割合（0〜1）
-  progress(e) { return Math.min(1, e.dist / this.roads[e.lane || 0].length); }
+  progress(e) { return Math.min(1, e.dist / this.goalDist[e.lane || 0]); }
 
   // 天罰タップ。kind='bolt'|'meteor'。魔力が足りなければ撃てない。着弾は delay 秒後（その時いる敵が対象）
   castStrike(x, y, kind = 'bolt') {
@@ -296,7 +298,7 @@ export class Game {
       this.enemies.push({
         id: this.nextId++, type: sp[this.nextSpawn].type, hp, maxHp: hp, lane,
         dist: 0, spd: (sp[this.nextSpawn].speedMult || 1) * (1 + (hash01(this.nextId, 3) - 0.5) * 2 * ENEMY_MOTION.spdVar),
-        jit: hash01(this.nextId, 1), jit2: hash01(this.nextId, 2), lat: (hash01(this.nextId, 4) - 0.5) * 2 * Math.min(ENEMY_MOTION.latMax, def.size * ENEMY_MOTION.lat), x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: sp[this.nextSpawn].knockMul ?? def.knockMul ?? 1,
+        jit: hash01(this.nextId, 1), jit2: hash01(this.nextId, 2), lat: ((this.nextId * 0.6180339887) % 1 - 0.5) * 2 * Math.min(ENEMY_MOTION.latMax, def.size * ENEMY_MOTION.lat), x: p.x, y: p.y, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null, knockMul: sp[this.nextSpawn].knockMul ?? def.knockMul ?? 1,
       });
       this.nextSpawn++;
     }
@@ -312,10 +314,11 @@ export class Game {
         const la = e.lat || 0; e.x = p.x - dy / L * la; e.y = p.y + dx / L * la; }
       if (Math.abs(ahead.x - p.x) > 0.5) e.face = ahead.x > p.x ? 1 : -1;
       this.maxDist = Math.max(this.maxDist, this.progress(e) * this.pathLength);
-      if (e.dist >= this.roads[e.lane || 0].length) {
+      if (e.dist >= this.goalDist[e.lane || 0]) { // 門に着いた: 中に入ってライフが減る
         this.lives -= def.leak;
         e.hp = 0; e.leaked = true; this.leaked++;
-        this.events.push({ type: 'leak', x: e.x, y: e.y });
+        const g = this.gates[e.lane || 0];
+        this.events.push({ type: 'leak', x: e.x, y: e.y, gx: g.x, gy: g.y, enemy: e.type, face: e.face, n: def.leak, lives: Math.max(0, this.lives) });
         continue;
       }
       if (def.atk) { // 通りがかりに最も近い塔を殴る
