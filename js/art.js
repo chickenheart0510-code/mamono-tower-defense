@@ -101,6 +101,17 @@ function bgImage(src) {
   if (!im) { im = new Image(); im.src = src; bgImages.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+// 絵を先にまとめて読み込む。stage があればその背景の絵も待つ（読めなくても止まらない）。
+// 背景の絵があるステージは、読めてから画面を出すので、プログラム描きの背景は出ない
+export function preloadAssets(stage) {
+  const waits = [];
+  const wait = im => { if (!(im.complete && im.naturalWidth)) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
+  for (const t of Object.keys(TOWER_ART)) { let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
+  for (const t of Object.keys(RUBBLE_ART)) { let im = rubbleImgs.get(t); if (!im) { im = new Image(); im.src = RUBBLE_ART[t].src; rubbleImgs.set(t, im); } wait(im); }
+  for (const t of Object.keys(ENEMY_ART)) { let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
+  if (stage && stage.bg) { bgImage(stage.bg); wait(bgImages.get(stage.bg)); }
+  return Promise.all(waits);
+}
 // 絵に土台がない置き場には、背景の絵の中の別の石の土台を切り取って貼る（BASE_CUT=背景の絵の中の切り取り範囲）
 function drawStoneBase(ctx, im, x, y, cut = BASE_CUT) {
   const { sx, sy, size } = cut, k = WIDTH / im.naturalWidth, d = size * k;
