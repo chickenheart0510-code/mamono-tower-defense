@@ -28,16 +28,24 @@ art.setLifeHandler(n => {
 
 let selPad = -1; // 強化・売却パネルを開いている塔の置き場
 let game = null, selected = 'archer', hoverPad = -1, speed = 1, paused = false, rewarded = false, difficulty = 'normal', stageIndex = 0;
-const unlocked = () => Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
+const TEST_MODE = new URLSearchParams(location.search).get('test') === '1'; // ?test=1 のときだけ全ステージを選べる確認モード
+const unlocked = () => TEST_MODE ? CAMPAIGN.length : Math.min(CAMPAIGN.length, (save.cleared || 0) + 1); // 遊べるステージ数（チュートリアル込み）
 let dialogOpen = false; // 会話中はゲームを止める
 let cut = null; // クリア後の魔王登場シーン {t, done}。ゲーム画面で魔王が歩く間、操作はできない
 const stageEl = $('stage'), fadeEl = $('fade');
 const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}s` : 'none'; fadeEl.style.opacity = on ? '1' : '0'; };
 
-function start() {
+let starting = 0;
+async function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
+  const next = newCampaignGame(stageIndex, difficulty), token = ++starting;
+  // 背景・塔・敵の絵を読み終えてから画面を出す（遅いときだけ「読み込み中」）
+  const loading = art.preloadAssets(next.stage);
+  const slow = setTimeout(() => { if (token === starting) { $('overlay').style.display = 'flex'; $('overlay').innerHTML = '<h1>読み込み中…</h1>'; } }, 150);
+  await loading; clearTimeout(slow);
+  if (token !== starting) return;
   $('airwarn').hidden = true;
-  game = newCampaignGame(stageIndex, difficulty);
+  game = next;
   art.clearEffects(); sound.reset(); sound.unlock();
   cut = null; setFade(false);
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
@@ -281,5 +289,7 @@ let airWarnTimer = 0;
 function showAirWarn() { const el = $('airwarn'); el.hidden = false; clearTimeout(airWarnTimer); airWarnTimer = setTimeout(() => { el.hidden = true; }, 3500); }
 window.__td = { get game() { return game; }, start, showMenu, leaveOpening, get dialogOpen() { return dialogOpen; }, setStage: i => { stageIndex = i; }, save, setDifficulty: k => { difficulty = k; } };
 
+if (TEST_MODE) $('testbadge').hidden = false;
+art.preloadAssets(); // 塔・敵の絵を最初にまとめて読み込んでおく
 showOpening();
 requestAnimationFrame(frame);
