@@ -10,6 +10,8 @@ export const PATH = [
 export const PATH_WIDTH = 44;
 // ステージ1の背景の絵（images/stage1-bg.png, 1344x756 を 960x540 に縮めて使う）
 export const STAGE1_BG = 'images/stage1-bg.png';
+// ステージ2〜6・8の背景の絵（1344x756 の絵を 960x540 に縮めて使う）
+const bgOf = n => `images/stage${n}-bg.png`;
 
 // タワーを置ける場所
 export const PADS = [
@@ -263,38 +265,38 @@ export const THEMES = {
 export const STAGE_DEFS = [
   { name: 'ステージ1 はじまりの街道', theme: 'fort', bg: STAGE1_BG, drawnBases: STAGE1_DRAWN_BASES, path: PATH, pads: STAGE1_PADS, mix: mix1, hpScale: 1, countScale: 1, oniHp: 1,
     horde: { ...HORDE, type: 'orc' }, boss: false },
-  { name: 'ステージ2 谷の二股道', theme: 'valley',
+  { name: 'ステージ2 谷の二股道', theme: 'valley', bg: bgOf(2),
     paths: [
       [[-20, 300], [200, 300], [200, 140], [560, 140], [560, 300], [760, 300], [760, 200], [980, 200]],
       [[-20, 300], [200, 300], [200, 420], [560, 420], [560, 300], [760, 300], [760, 200], [980, 200]],
     ],
-    pads: [[670, 220], [120, 240], [830, 260], [470, 330], [260, 320], [430, 200], [120, 360], [670, 360], [270, 240], [830, 140], [500, 230], [810, 330], [320, 360], [620, 410], [330, 200]],
+    pads: [[670, 220], [120, 240], [830, 260], [470, 330], [260, 320], [430, 200], [120, 360], [670, 360], [270, 240], [830, 140], [500, 230], [810, 330], [320, 360], [620, 410], [330, 200], [385, 82]], // [385,82]は絵にだけある石の土台
     mix: mix2, hpScale: 0.8, countScale: 0.85, oniHp: 0.9,
     horde: { ...HORDE, type: 'goblin', count: 40, gap: 0.25, hpMult: 3.2, speedMult: 1.2 }, boss: false },
   {
-    name: 'ステージ3 ウルフの森', theme: 'forest',
+    name: 'ステージ3 ウルフの森', theme: 'forest', bg: bgOf(3),
     path: [
       [-20, 440], [160, 440], [160, 130], [400, 130], [400, 390], [640, 390],
       [640, 130], [800, 130], [800, 330], [980, 330],
     ],
     pads: [
       [80, 330], [80, 200], [260, 250], [270, 400], [330, 60], [480, 250], [520, 140],
-      [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80],
+      [520, 480], [740, 250], [720, 460], [720, 60], [880, 220], [880, 440], [60, 80], [326, 415], [565, 327], // [326,415][565,327]は絵にだけある石の土台
     ],
     mix: mix3, hpScale: 0.85, countScale: 0.85, oniHp: 0.8,
     horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, boss: false,
   },
-  { name: 'ステージ4 剣のオークの丘', theme: 'hill',
+  { name: 'ステージ4 剣のオークの丘', theme: 'hill', bg: bgOf(4), drawnBases: [12], baseCut: { sx: 998, sy: 204, size: 76 },
     path: [[-20, 80], [300, 80], [300, 260], [100, 260], [100, 420], [620, 420], [620, 230], [980, 230]],
-    pads: [[190, 160], [210, 350], [510, 340], [740, 290], [100, 170], [280, 350], [840, 170], [680, 330], [350, 360], [360, 140], [40, 350], [560, 290], [840, 290], [40, 210]],
+    pads: [[190, 160], [210, 350], [510, 340], [740, 290], [100, 170], [280, 350], [740, 173], [680, 330], [350, 360], [360, 140], [40, 350], [560, 290], [840, 370], [238, 202]],
     mix: mix4, hpScale: 0.8, countScale: 0.8, oniHp: 1.05,
     horde: { ...HORDE, type: 'swordorc', count: 9, gap: 0.8, hpMult: 2.4, speedMult: 1.15 }, boss: false },
-  { name: 'ステージ5 夜の見張り道', theme: 'night',
+  { name: 'ステージ5 夜の見張り道', theme: 'night', bg: bgOf(5), drawnBases: [12], baseCut: { sx: 732, sy: 620, size: 76 },
     path: [[-20, 270], [160, 270], [160, 110], [420, 110], [420, 410], [680, 410], [680, 110], [980, 110]],
-    pads: [[290, 170], [550, 350], [770, 200], [100, 180], [350, 230], [610, 290], [840, 170], [480, 310], [220, 200], [620, 210], [30, 210], [480, 210], [910, 170], [740, 310]],
+    pads: [[290, 170], [550, 350], [770, 200], [100, 180], [350, 230], [610, 290], [808, 310], [480, 310], [220, 200], [550, 470], [30, 210], [480, 210], [850, 410], [740, 310]],
     mix: mix5, hpScale: 0.55, countScale: 0.85, oniHp: 1.15,
     horde: { ...HORDE, type: 'bat', count: 30, gap: 0.3, hpMult: 3.2, speedMult: 1.2 }, boss: false },
-  { name: 'ステージ6 麓の村', theme: 'village', startGold: 450,
+  { name: 'ステージ6 麓の村', theme: 'village', bg: bgOf(6), startGold: 450,
     paths: [
       [[-20, 110], [560, 110], [560, 230], [780, 230], [780, 170], [980, 170]],
       [[140, 560], [140, 400], [560, 400], [560, 330], [980, 330]],
@@ -307,7 +309,7 @@ export const STAGE_DEFS = [
     pads: [[790, 310], [170, 200], [790, 150], [50, 360], [610, 210], [350, 270], [370, 140], [570, 270], [220, 150], [630, 140], [220, 260], [720, 150], [440, 140], [40, 290]],
     mix: mix7, hpScale: 0.85, countScale: 0.75, oniHp: 1.1,
     horde: { ...HORDE, type: 'troll', count: 9, gap: 0.8, hpMult: 2.2, speedMult: 1.15 }, boss: false },
-  { name: 'ステージ8 魔王城への道', theme: 'dusk', startGold: 220,
+  { name: 'ステージ8 魔王城への道', theme: 'dusk', bg: bgOf(8), startGold: 220,
     path: [[-20, 270], [200, 270], [300, 120], [480, 120], [580, 420], [760, 420], [820, 270], [980, 270]],
     pads: [[660, 330], [380, 210], [120, 210], [850, 350], [450, 210], [190, 180], [600, 290], [730, 330], [300, 220], [920, 340], [110, 330], [490, 330], [560, 180], [830, 210]],
     mix: mix8, hpScale: 0.85, countScale: 0.75, oniHp: 1.1,
@@ -367,7 +369,7 @@ function makeStage(index, diffKey = 'normal') {
   for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, lane: i % lanes, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
   if (def.boss) spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', lane: 0, hpMult: (D.bossHp || D.hp) * def.bossHp }); // 魔王はステージ10だけ
   spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
-  return { name: def.name, theme: def.theme, ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [] } : {}), path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
+  return { name: def.name, theme: def.theme, ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [], ...(def.baseCut ? { baseCut: def.baseCut } : {}) } : {}), path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
 }
 export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));

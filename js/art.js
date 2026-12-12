@@ -102,8 +102,8 @@ function bgImage(src) {
   return im.complete && im.naturalWidth ? im : null;
 }
 // 絵に土台がない置き場には、背景の絵の中の別の石の土台を切り取って貼る（BASE_CUT=背景の絵の中の切り取り範囲）
-function drawStoneBase(ctx, im, x, y) {
-  const { sx, sy, size } = BASE_CUT, k = WIDTH / im.naturalWidth, d = size * k;
+function drawStoneBase(ctx, im, x, y, cut = BASE_CUT) {
+  const { sx, sy, size } = cut, k = WIDTH / im.naturalWidth, d = size * k;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, sx, sy, size, size, x - d / 2, y - d / 2, d, d);
 }
@@ -114,7 +114,7 @@ function drawBackground(ctx, stage) {
   if (!cv) {
     cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT;
     const c = cv.getContext('2d');
-    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i])); }
+    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i], stage.baseCut)); }
     else paintBackground(c, stage);
     bgCache.set(key, cv);
   }
