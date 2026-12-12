@@ -9,6 +9,7 @@ const particles = [];
 const leakQueue = [];      // 順番待ちの演出 {at, ev}
 const gateHit = new Map(); // 門ごとの、最後に当たった時刻
 let lastLeakAt = 0, lifeHandler = null;
+const leakText = new Map(); // 門ごとの直近の「−n」（続けて着いたらまとめる）
 export function setLifeHandler(fn) { lifeHandler = fn; }
 export function pendingLoss() { return leakQueue.reduce((a, q) => a + q.ev.n, 0); } // まだ演出していない減りぶん（HUDを演出に合わせる）
 const gateKey = (x, y) => Math.round(x) + ',' + Math.round(y);
@@ -880,7 +881,15 @@ export function onEvent(ev) {
 function playLeak(ev) {
   gateHit.set(gateKey(ev.gx, ev.gy), artTime);
   particles.push({ enter: true, type: ev.enemy, face: ev.face || 1, x: ev.x, y: ev.y, gx: ev.gx, gy: ev.gy, life: GATE.enter, max: GATE.enter });
-  particles.push({ text: `−${ev.n}`, x: ev.gx - 6, y: ev.gy - 34, vx: 0, vy: -48, life: 1, max: 1, size: 24 + ev.n * 3, color: '#ff4a4a' });
+  // 続けて着いたときは重ねず、直前の「−n」に足して「−3」のようにまとめる（読みやすくする）
+  const key = gateKey(ev.gx, ev.gy), prev = leakText.get(key);
+  if (prev && particles.includes(prev) && prev.life > 0 && prev.max - prev.life < GATE.merge) {
+    prev.sum += ev.n; prev.text = `−${prev.sum}`; prev.size = Math.min(48, 24 + prev.sum * 3);
+    prev.life = Math.max(prev.life, prev.max * 0.8); prev.y = ev.gy - 34; // 増えるたびに出る位置へ戻す（上へ逃げ続けない）
+  } else {
+    const t = { text: `−${ev.n}`, sum: ev.n, x: ev.gx - 6, y: ev.gy - 34, vx: 0, vy: -48, life: 1, max: 1, size: 24 + ev.n * 3, color: '#ff4a4a' };
+    particles.push(t); leakText.set(key, t);
+  }
   burst(ev.gx + 10, ev.gy, '#ff5a4a', 8, 200, 0.4, 3);
   flash = Math.max(flash, 0.12); shake = Math.max(shake, 0.12);
   if (lifeHandler) lifeHandler(ev.n);
@@ -927,7 +936,7 @@ export function drawCutsceneBoss(ctx, x, y, walk, alpha, face = 1) {
   ctx.restore();
 }
 
-export function clearEffects() { leakQueue.length = 0; gateHit.clear(); lastLeakAt = 0; shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
+export function clearEffects() { leakQueue.length = 0; gateHit.clear(); leakText.clear(); lastLeakAt = 0; shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
