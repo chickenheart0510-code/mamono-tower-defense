@@ -36,6 +36,7 @@ const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}
 
 function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
+  $('airwarn').hidden = true;
   game = newCampaignGame(stageIndex, difficulty);
   art.clearEffects(); sound.reset(); sound.unlock();
   cut = null; setFade(false);
@@ -222,7 +223,7 @@ function frame(nowMs) {
     if (!paused && !dialogOpen && !portrait() && game.state === 'playing') {
       for (let i = 0; i < speed; i++) game.update(dt);
     }
-    for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); }
+    for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); if (ev.type === 'waveStart' && ev.air) showAirWarn(); }
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
     updatePanel();
@@ -276,6 +277,8 @@ function frame(nowMs) {
 }
 
 // テスト・デバッグ用に公開
+let airWarnTimer = 0;
+function showAirWarn() { const el = $('airwarn'); el.hidden = false; clearTimeout(airWarnTimer); airWarnTimer = setTimeout(() => { el.hidden = true; }, 3500); }
 window.__td = { get game() { return game; }, start, showMenu, leaveOpening, get dialogOpen() { return dialogOpen; }, setStage: i => { stageIndex = i; }, save, setDifficulty: k => { difficulty = k; } };
 
 showOpening();

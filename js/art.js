@@ -654,9 +654,11 @@ function drawEnemy(ctx, e, game, now) {
   const sw = e.target && def.swing ? e.swingT / def.swing : -1;
   const M = ENEMY_MOTION[e.type === 'goblin' || e.type === 'wolf' ? e.type : 'heavy'], k = 1 + ((e.jit ?? 0.5) - 0.5) * 2 * ENEMY_MOTION.var, k2 = 1 + ((e.jit2 ?? 0.5) - 0.5) * 2 * ENEMY_MOTION.var;
   const walk = e.dist / (s * 1.3) * 3.2 * M.gait * k + (e.jit2 ?? 0) * 6.28; // 道を進んだ距離で足が動く（遅くなれば足もゆっくり）。速さ・位相は1体ずつ違う
-  const alt = def.air ? AIR_ALT + Math.sin(now * 6 + e.id) * 3 : 0; // 空の敵は浮いている（影は地面）
-  ctx.fillStyle = 'rgba(0,0,0,.3)';
-  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : def.air ? 0.8 : 1.1), s * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  const alt = def.air ? AIR_ALT + Math.sin(now * 4 + e.id * 1.7) * 6 : 0; // 空の敵は浮いている（体はふわふわ上下、影は地面にくっきり）
+  const safe = game.isSafe(e); // 入口の10%の間は攻撃が当たらない: うっすら半透明
+  ctx.globalAlpha = safe ? 0.38 : 1;
+  ctx.fillStyle = def.air ? 'rgba(0,0,0,.42)' : 'rgba(0,0,0,.3)';
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.95, s * (e.type === 'wolf' ? 1.6 : def.air ? 0.95 * (1 - (alt - AIR_ALT) / 90) : 1.1), s * (def.air ? 0.34 : 0.3), 0, 0, Math.PI * 2); ctx.fill();
   let face = e.face || 1;
   if (e.target) face = e.target.x >= e.x ? 1 : -1; // 殴るときは塔の方を向く
   ctx.save(); ctx.translate(e.x, e.y - alt); ctx.scale(face, 1);
@@ -669,6 +671,7 @@ function drawEnemy(ctx, e, game, now) {
     ctx.fillStyle = def.boss ? '#e5e' : '#4e4'; ctx.fillRect(e.x - bw / 2, top - 6, bw * Math.max(0, e.hp / e.maxHp), 4);
   }
   if (e.slowActive) { ctx.strokeStyle = '#8ef'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y + s * 0.2, s * 1.5, s * 1.2, 0, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.globalAlpha = 1;
   if (e.target) { // 今どの塔を殴っているか: 敵から塔へ赤い点線
     ctx.strokeStyle = 'rgba(255,70,50,.7)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
     ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.target.x, e.target.y - 6); ctx.stroke(); ctx.setLineDash([]);
@@ -959,6 +962,11 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
   if (ui.hintPad >= 0 && game.pads[ui.hintPad]) drawHintRing(ctx, game.pads[ui.hintPad][0], game.pads[ui.hintPad][1], now);
+  if (game.airPreview) { // 空の敵が飛んでくる道すじ（うっすら点線）
+    ctx.save(); ctx.strokeStyle = `rgba(200,160,255,${0.55 + Math.sin(now * 4) * 0.2})`; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.setLineDash([2, 12]); ctx.lineDashOffset = -now * 30;
+    for (const [i, r] of game.roads.entries()) { ctx.beginPath(); for (let d = 0; d <= game.goalDist[i]; d += 12) { const q = r.posAt(d); d ? ctx.lineTo(q.x, q.y - AIR_ALT) : ctx.moveTo(q.x, q.y - AIR_ALT); } ctx.stroke(); }
+    ctx.restore();
+  }
   for (const e of [...game.enemies].sort((a, b) => a.y - b.y)) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); } // 手前（下）の敵ほど前に描く
   drawGates(ctx, game);
   for (const p of game.projectiles) drawProjectile(ctx, p);

@@ -98,3 +98,5 @@ button.glow{border-color:#ffd84a;box-shadow:0 0 0 3px rgba(255,216,74,.6),0 0 18
 @keyframes lifehit{0%{transform:scale(1.5);color:#f55}100%{transform:scale(1);color:inherit}}
 .lifepop{position:absolute;left:0;top:100%;color:#ff4a4a;font-weight:bold;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;animation:lifepop .9s ease-out forwards}
 @keyframes lifepop{0%{transform:translateY(-10px);opacity:1}100%{transform:translateY(22px);opacity:0}}
+#airwarn{position:absolute;z-index:4;top:20%;left:50%;transform:translateX(-50%);padding:8px 18px;border:2px solid #c9a0ff;border-radius:10px;background:rgba(40,20,70,.92);font-size:clamp(14px,2.6vw,22px);font-weight:bold;text-align:center;pointer-events:none}
+#airwarn[hidden]{display:none}
