@@ -561,4 +561,21 @@ t('セーブ移行: 古いセーブはチュートリアル分ずれる / 新規
   assert.ok(isTutorial(0) && isTutorial(1) && !isTutorial(2));
   assert.equal(newCampaignGame(2).stage.name, SD[0].name);
 });
+t('入口の10%の敵には塔・雷・隕石・必殺魔法が当たらない（チュートリアル・全ステージ）', () => {
+  for (let i = 0; i < CAMPAIGN.length; i++) {
+    const g = newCampaignGame(i); g.gold = 9999; g.gauge = 100; g.mana = 999;
+    const ok = [...g.pads.keys()].filter(k => !g.lockedPads.has(k));
+    for (const k of ok.slice(0, 4)) g.placeTower(k, 'archer');
+    for (const type of ['goblin', 'bat']) {
+      const lim = g.roads[0].length * PAD_LOCK.ratio;
+      const e = { id: 99, type, hp: 50, maxHp: 50, lane: 0, dist: lim * 0.5, spd: 1, x: 0, y: 0, slowUntil: 0, slow: 1, flash: 0, face: 1, swingT: 0, target: null };
+      const p = g.posOn(e, e.dist); e.x = p.x; e.y = p.y; g.enemies = [e];
+      assert.ok(g.isSafe(e));
+      g.castStrike(e.x, e.y, 'meteor'); for (let k = 0; k < 120; k++) { e.dist = lim * 0.5; g.update(0.05); }
+      assert.equal(e.hp, 50, CAMPAIGN[i].id + ' ' + type + ' 入口では無傷');
+      g.castUltimate(); assert.equal(e.hp, 50);
+      e.dist = lim + 5; assert.ok(!g.isSafe(e));
+    }
+  }
+});
 console.log(`\n${n} tests passed`);

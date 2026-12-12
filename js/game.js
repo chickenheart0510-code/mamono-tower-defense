@@ -84,6 +84,17 @@ export class Game {
     this.waveStarted = false;
   }
 
+  // 入口の10%を歩いている間は、塔・雷・隕石・必殺魔法のどれも当たらない（まだ攻撃できない）
+  isSafe(e) { return e.dist < this.roads[e.lane || 0].length * PAD_LOCK.ratio; }
+  // 空の敵が来るウェーブか（w=ウェーブ番号 0始まり）
+  waveHasAir(w) { return this.stage.spawns.some(s => s.wave === w && ENEMIES[s.type].air); }
+  get hasAir() { return this.stage.spawns.some(s => ENEMIES[s.type].air); }
+  // 空の道すじを点線で見せる時か（ステージの最初、または空の敵が来る波の前の休憩中）
+  get airPreview() {
+    if (this.state !== 'playing' || !this.hasAir) return false;
+    return !this.waveStarted || (this.resting && this.waveHasAir(this.wave + 1));
+  }
+
   // 敵 e が lane の道で距離 d 進んだ所
   posOn(e, d) { return this.roads[e.lane || 0].posAt(d); }
   // 塔 type が敵 e を撃てるか（空の敵は弓兵の塔だけ）
@@ -214,7 +225,7 @@ export class Game {
 
   resolveStrike(s) {
     const def = STRIKE[s.kind];
-    const victims = this.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + ENEMIES[e.type].size);
+    const victims = this.enemies.filter(e => e.hp > 0 && !this.isSafe(e) && Math.hypot(e.x - s.x, e.y - s.y) <= s.radius + ENEMIES[e.type].size);
     this.events.push({ type: 'strike', kind: s.kind, x: s.x, y: s.y, radius: s.radius, count: victims.length });
     const kb = def.knock;
     for (const e of victims) {
@@ -241,7 +252,7 @@ export class Game {
   startNextWave() {
     this.resting = false; this.restLeft = 0;
     this.wave++; this.waveT = 0; this.waveStarted = true;
-    this.events.push({ type: 'waveStart', wave: this.wave + 1 });
+    this.events.push({ type: 'waveStart', wave: this.wave + 1, air: this.waveHasAir(this.wave) });
   }
 
   castUltimate() {
@@ -249,6 +260,7 @@ export class Game {
     this.gauge = 0;
     this.events.push({ type: 'ultimate' });
     for (const e of this.enemies.slice()) {
+      if (this.isSafe(e)) continue;
       const def = ENEMIES[e.type];
       this.events.push({ type: 'ultHit', x: e.x, y: e.y });
       const kb = ULTIMATE.knock * (e.knockMul ?? 1);
@@ -289,7 +301,7 @@ export class Game {
       if (this.restLeft <= 0) this.startNextWave();
     } else {
       this.waveT += dt;
-      if (!this.waveStarted && this.waveT >= 0) { this.waveStarted = true; this.events.push({ type: 'waveStart', wave: this.wave + 1 }); }
+      if (!this.waveStarted && this.waveT >= 0) { this.waveStarted = true; this.events.push({ type: 'waveStart', wave: this.wave + 1, air: this.waveHasAir(this.wave) }); }
     }
     while (!this.resting && this.waveStarted && this.nextSpawn < sp.length && sp[this.nextSpawn].wave === this.wave && sp[this.nextSpawn].rt <= this.waveT) {
       const def = ENEMIES[sp[this.nextSpawn].type];
@@ -358,7 +370,7 @@ export class Game {
       if (t.cd > 0) continue;
       let best = null;
       for (const e of this.enemies) {
-        if (e.hp <= 0 || !this.canHit(t.type, e)) continue;
+        if (e.hp <= 0 || this.isSafe(e) || !this.canHit(t.type, e)) continue;
         if (Math.hypot(e.x - t.x, e.y - t.y) > st.range) continue;
         if (def.slow && this.time < e.slowUntil && best && this.time >= best.slowUntil) continue;
         if (!best || e.dist > best.dist) best = e;
@@ -396,8 +408,8 @@ export class Game {
   impact(p, def) {
     const st = this.towerStats(p.tower, p.lv);
     const victims = st.splash
-      ? this.enemies.filter(e => e.hp > 0 && this.canHit(p.tower, e) && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
-      : (p.target.hp > 0 ? [p.target] : []);
+      ? this.enemies.filter(e => e.hp > 0 && !this.isSafe(e) && this.canHit(p.tower, e) && Math.hypot(e.x - p.tx, e.y - p.ty) <= st.splash)
+      : (p.target.hp > 0 && !this.isSafe(p.target) ? [p.target] : []);
     this.events.push({ type: 'impact', x: p.tx, y: p.ty, tower: p.tower, lv: p.lv, radius: st.splash, evo: p.tower === 'mage' ? this.mageLook(p.lv) : 0, count: victims.length });
     for (const e of victims) {
       if (def.slow) { e.slow = def.slow; e.slowUntil = this.time + def.slowTime; }

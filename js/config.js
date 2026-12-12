@@ -317,7 +317,7 @@ export const STAGE_DEFS = [
   { name: 'ステージ9 城門前', theme: 'gate', startGold: 250,
     path: [[-20, 270], [330, 270], [330, 130], [640, 130], [640, 410], [980, 410]],
     pads: [[210, 200], [530, 210], [760, 340], [390, 210], [110, 210], [700, 300], [830, 350], [460, 190], [580, 260], [270, 160], [110, 330], [540, 70], [900, 350], [580, 340], [240, 330]],
-    mix: mix9, hpScale: 0.95, countScale: 0.85, oniHp: 1.1,
+    mix: mix9, hpScale: 0.75, countScale: 0.85, oniHp: 1.1,
     horde: { ...HORDE, type: 'orc', count: 26, gap: 0.4, hpMult: 3.4, speedMult: 1.25 }, boss: false },
   {
     name: 'ステージ10 魔王の城', theme: 'castle',
