@@ -107,6 +107,11 @@ function drawStoneBase(ctx, im, x, y, cut = BASE_CUT) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, sx, sy, size, size, x - d / 2, y - d / 2, d, d);
 }
+// 絵の中で敵の道に見えてしまう所を暗くして目立たなくする（ふちをぼかした多角形。d={ poly:[[x,y]...], a:暗さ0〜1 }）
+function dimArea(c, d) {
+  c.save(); c.filter = 'blur(10px)'; c.fillStyle = `rgba(30,22,16,${d.a})`;
+  c.beginPath(); d.poly.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); c.restore();
+}
 function drawBackground(ctx, stage) {
   const im = stage.bg ? bgImage(stage.bg) : null;
   const key = stage.name + (im ? '#img' : '');
@@ -114,7 +119,7 @@ function drawBackground(ctx, stage) {
   if (!cv) {
     cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT;
     const c = cv.getContext('2d');
-    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i], stage.baseCut)); }
+    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); for (const d of stage.bgDim || []) dimArea(c, d); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i], stage.baseCut)); }
     else paintBackground(c, stage);
     bgCache.set(key, cv);
   }
@@ -962,11 +967,6 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   }
   for (const t of game.towers) drawTower(ctx, t, game, now);
   if (ui.hintPad >= 0 && game.pads[ui.hintPad]) drawHintRing(ctx, game.pads[ui.hintPad][0], game.pads[ui.hintPad][1], now);
-  if (game.airPreview) { // 空の敵が飛んでくる道すじ（うっすら点線）
-    ctx.save(); ctx.strokeStyle = `rgba(200,160,255,${0.55 + Math.sin(now * 4) * 0.2})`; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.setLineDash([2, 12]); ctx.lineDashOffset = -now * 30;
-    for (const [i, r] of game.roads.entries()) { ctx.beginPath(); for (let d = 0; d <= game.goalDist[i]; d += 12) { const q = r.posAt(d); d ? ctx.lineTo(q.x, q.y - AIR_ALT) : ctx.moveTo(q.x, q.y - AIR_ALT); } ctx.stroke(); }
-    ctx.restore();
-  }
   for (const e of [...game.enemies].sort((a, b) => a.y - b.y)) { e.slowActive = game.time < e.slowUntil; drawEnemy(ctx, e, game, now); } // 手前（下）の敵ほど前に描く
   drawGates(ctx, game);
   for (const p of game.projectiles) drawProjectile(ctx, p);
