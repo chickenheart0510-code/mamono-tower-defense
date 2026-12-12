@@ -89,12 +89,6 @@ export class Game {
   // 空の敵が来るウェーブか（w=ウェーブ番号 0始まり）
   waveHasAir(w) { return this.stage.spawns.some(s => s.wave === w && ENEMIES[s.type].air); }
   get hasAir() { return this.stage.spawns.some(s => ENEMIES[s.type].air); }
-  // 空の道すじを点線で見せる時か（ステージの最初、または空の敵が来る波の前の休憩中）
-  get airPreview() {
-    if (this.state !== 'playing' || !this.hasAir) return false;
-    return !this.waveStarted || (this.resting && this.waveHasAir(this.wave + 1));
-  }
-
   // 敵 e が lane の道で距離 d 進んだ所
   posOn(e, d) { return this.roads[e.lane || 0].posAt(d); }
   // 塔 type が敵 e を撃てるか（空の敵は弓兵の塔だけ）
