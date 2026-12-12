@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
@@ -16,10 +16,13 @@ migrateSave(save);
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 
 // 門でライフが1つ減るたびに、❤のところへ「−n」を飛ばして数字を弾ませる
+let lifePop = null, lifePopAt = 0, lifePopSum = 0;
 art.setLifeHandler(n => {
-  const el = $('lives'), pop = document.createElement('span');
-  pop.className = 'lifepop'; pop.textContent = `−${n}`; el.appendChild(pop);
-  setTimeout(() => pop.remove(), 900);
+  const el = $('lives'), now = performance.now();
+  if (lifePop && lifePop.isConnected && now - lifePopAt < GATE.merge * 1000) lifePopSum += n; // 続けて減るときは「−3」のように1つにまとめる
+  else { if (lifePop) lifePop.remove(); lifePop = document.createElement('span'); lifePop.className = 'lifepop'; lifePopSum = n; el.appendChild(lifePop); }
+  lifePopAt = now; lifePop.textContent = `−${lifePopSum}`;
+  const pop = lifePop; clearTimeout(pop._t); pop._t = setTimeout(() => { pop.remove(); if (lifePop === pop) lifePop = null; }, 900);
   el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
 });
 

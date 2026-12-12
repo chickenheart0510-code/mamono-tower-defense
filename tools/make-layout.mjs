@@ -14,7 +14,7 @@ const S = 2; // 2倍で描いて縮める（なめらかにする）
 const W = WIDTH * S, H = HEIGHT * S;
 const px = new Float32Array(W * H * 3).fill(0.5); // 無地の灰色
 const put = (x, y, c, a) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 3; for (let k = 0; k < 3; k++) px[i + k] = px[i + k] * (1 - a) + c[k] * a; };
-const WHITE = [1, 1, 1], BLUE = [0.1, 0.45, 1], RED = [0.95, 0.15, 0.15];
+const WHITE = [1, 1, 1], BLUE = [0.1, 0.45, 1], RED = [0.95, 0.15, 0.15], GREEN = [0.1, 0.8, 0.25];
 
 function segDist(x, y, [x1, y1], [x2, y2]) {
   const dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)));
@@ -40,6 +40,16 @@ for (const p of paths) { // 砦=道の出口。画面のふちにかかる分は
   const [ex, ey] = p[p.length - 1], cx = Math.min(WIDTH - 14, Math.max(14, ex)), cy = Math.min(HEIGHT - 14, Math.max(14, ey)), r = PATH_WIDTH / 2 + 4;
   for (let y = Math.floor((cy - r - 5) * S); y <= (cy + r + 5) * S; y++) for (let x = Math.floor((cx - r - 5) * S); x <= (cx + r + 5) * S; x++) {
     const d = Math.hypot(x / S - cx, y / S - cy); if (Math.abs(d - r) <= 2.5) put(x, y, RED, 1);
+  }
+}
+for (const p of paths) { // 入口=道の始まり。三角印（敵の進む向きへとがる）。画面の外から始まる道は画面内に寄せる
+  const [sx, sy] = p[0], [nx, ny] = p[1], len = Math.hypot(nx - sx, ny - sy) || 1, ux = (nx - sx) / len, uy = (ny - sy) / len;
+  const cx = Math.min(WIDTH - 30, Math.max(30, sx)), cy = Math.min(HEIGHT - 30, Math.max(30, sy)), r = 24;
+  const A = [cx + ux * r, cy + uy * r], B = [cx - ux * r * 0.7 - uy * r * 0.8, cy - uy * r * 0.7 + ux * r * 0.8], C = [cx - ux * r * 0.7 + uy * r * 0.8, cy - uy * r * 0.7 - ux * r * 0.8];
+  const side = (p1, p2, x, y) => (p2[0] - p1[0]) * (y - p1[1]) - (p2[1] - p1[1]) * (x - p1[0]);
+  for (let y = Math.floor((cy - r - 2) * S); y <= (cy + r + 2) * S; y++) for (let x = Math.floor((cx - r - 2) * S); x <= (cx + r + 2) * S; x++) {
+    const gx = x / S, gy = y / S, s1 = side(A, B, gx, gy), s2 = side(B, C, gx, gy), s3 = side(C, A, gx, gy);
+    if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) put(x, y, GREEN, 1);
   }
 }
 
