@@ -188,10 +188,10 @@ t('入口の10%には塔を置けない（チュートリアル・全ステー�
   assert.equal(CAMPAIGN.length, 12);
   CAMPAIGN.forEach((c, i) => {
     const g = newCampaignGame(i), lk = lockInfo(g.stage);
-    assert.ok(lk.locked.length >= 1 && lk.locked.length < g.pads.length, c.id + ' 置けない場所がある・全部ではない');
+    assert.ok(lk.locked.length < g.pads.length, c.id + ' 置けない場所は全部ではない'); // 入口の近くに置き場を作らないコース(ステージ7)は0個でよい
     assert.ok(COURSE_INFO[c.id], c.id + ' の説明');
     const bad = lk.locked[0]; g.gold = 9999;
-    assert.equal(g.placeTower(bad, 'archer'), false, c.id + ' 置けない');
+    if (bad != null) assert.equal(g.placeTower(bad, 'archer'), false, c.id + ' 置けない');
     const ok = [...g.pads.keys()].find(k => !g.lockedPads.has(k));
     assert.equal(g.placeTower(ok, 'archer'), true, c.id + ' 他は置ける');
     // 置けない範囲の道は全長の ratio ぶん
