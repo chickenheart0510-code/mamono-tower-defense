@@ -455,6 +455,8 @@ export const ENEMY_ART = {
   swordorc: { src: 'images/enemy-swordorc-s.png',   h: 3.2 },
   troll:    { src: 'images/enemy-troll-s.png',      h: 3.3 },
   boss:     { src: 'images/enemy-demon-king-s.png', h: 3.3 },
+  // コウモリ: flap=はばたき（rate=速さ, amp=上下の伸び縮み）、glow=暗い夜の背景でも見えるよう、ふちをうっすら光らせる色
+  bat:      { src: 'images/enemy-bat-s.png',        w: 3.6, flap: { rate: 2.6, amp: 0.16 }, glow: 'rgba(255,225,170,0.95)' },
 };
 
 // 壊れた塔のがれきの絵（元の images/rubble-*.png は1024x1024・まわり透明。box で余白を切って小さくした *-s.png を使う）。
