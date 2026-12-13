@@ -555,6 +555,13 @@ function enemySprite(type) {
     const c = document.createElement('canvas'); c.width = e.im.naturalWidth; c.height = e.im.naturalHeight;
     const g = c.getContext('2d'); g.drawImage(e.im, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     e.white = c;
+    if (A.glow) { // 暗い背景でも見分けられるよう、ふちをうっすら光らせた版（最初に1回だけ作る）
+      const P = 24, W = e.im.naturalWidth, H = e.im.naturalHeight, g2 = document.createElement('canvas'); g2.width = W + P * 2; g2.height = H + P * 2;
+      const x = g2.getContext('2d'); x.shadowColor = A.glow; x.shadowBlur = P * 0.7;
+      for (let i = 0; i < 3; i++) x.drawImage(e.white, P, P); // 白い形にぼかした光をつける
+      x.shadowBlur = 0; x.globalCompositeOperation = 'destination-out'; x.drawImage(e.im, P, P); // 本体の部分は抜いて、まわりの光だけ残す
+      e.glowImg = g2; e.pad = P;
+    }
   }
   return e;
 }
@@ -572,8 +579,14 @@ function drawMonsterSprite(ctx, type, s, o, e) {
   if (heavy && o.swing >= 0) lean = (swingAngle(o.swing) + 0.5) * 0.12; // 振りかぶって（のけぞり）→振り下ろす（前のめり）
   let sx = 1, sy = 1;
   if (M && o.swing < 0 && !o.air) { const q = Math.pow(1 - step, 4) * M.squash * o.k; sy = 1 - q + (1 - Math.pow(1 - step, 4)) * M.squash * 0.35; sx = 1 + q * 0.7; } // 着地でつぶれ、空中で伸びる
+  let cy = 0; // 絵の下端の位置の調整（コウモリは体の中心を支点にする）
+  if (A.flap && !o.air) { // はばたき: 上下に伸び縮み、わずかに横にも
+    const f = Math.sin(o.walk * A.flap.rate);
+    sy = 1 + f * A.flap.amp; sx = 1 - f * A.flap.amp * 0.45; cy = h * 0.5 * (1 - sy); lean = f * 0.04;
+  }
   ctx.save(); ctx.translate(0, s * 0.95 - bob); ctx.rotate(lean); ctx.scale(sx, sy); // 足もとを支点に傾ける・つぶす
-  ctx.drawImage(o.flash ? e.white : im, -w / 2, -h, w, h);
+  if (e.glowImg && !o.flash) { const k = w / im.naturalWidth, gw = e.glowImg.width * k, gh = e.glowImg.height * k, pd = e.pad * k; ctx.globalAlpha *= 0.9; ctx.drawImage(e.glowImg, -w / 2 - pd, -h - pd + cy, gw, gh); ctx.globalAlpha /= 0.9; }
+  ctx.drawImage(o.flash ? e.white : im, -w / 2, -h + cy, w, h);
   ctx.restore();
 }
 
