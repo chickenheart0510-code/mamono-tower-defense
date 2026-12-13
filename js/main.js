@@ -211,7 +211,8 @@ function updatePanel() {
   panel.style.top = (above >= 30 ? above : t.y * sy + 24 * sy + 6) + 'px';
 }
 
-const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+// 「横向きにしてね」はタッチ操作の端末(スマホ等)が縦向きのときだけ。style.css の #rotate と同じ条件
+const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px) and (pointer: coarse) and (hover: none)').matches;
 
 let afterCut = null;
 // 魔王が道の入口から歩いてきて止まる（ゲーム画面の上に描く）。止まって少し間を置いたら会話へ

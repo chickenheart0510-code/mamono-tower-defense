@@ -19,7 +19,7 @@ button:disabled{opacity:.45;cursor:default}
 #overlay h1{margin:0;font-size:clamp(20px,4vw,40px)}
 #overlay .up{display:flex;gap:8px;align-items:center}
 #rotate{display:none;position:fixed;inset:0;z-index:10;background:#111;align-items:center;justify-content:center;text-align:center;font-size:8vw;line-height:1.5}
-@media (orientation:portrait) and (max-width:900px){#rotate{display:flex}#app{display:none}}
+@media (orientation:portrait) and (max-width:900px) and (pointer:coarse) and (hover:none){#rotate{display:flex}#app{display:none}}
 
 /* スマホ横画面: 塔ボタンは右の縦列に出してマップと重ねない。上はアドレスバー分の余白 */
 @media (orientation:landscape) and (max-height:520px){
