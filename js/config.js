@@ -89,6 +89,9 @@ export const ORC_SWARM = { fromWave: 5, hp: 0.6, knock: 0.3 };
 
 // 砦の門。道の終点（画面のはし）の手前 back px が門。敵は門まで来たら中に入って消え、ライフが減る（城の絵の上は歩かない）
 // enter=門に吸い込まれる秒数 / queue=同時に着いたときの演出をずらす間隔(秒) / shake=門の揺れと赤い光の長さ(秒)
+// 絵の陣の門（images/camp-gate.png は1024x1024・まわり透明。余白を切って小さくした camp-gate-s.png を使う）。
+// w=画面での幅(px)、ox/oy=絵の中の「門の真ん中の足もと」(camp-gate-s.png の px)。ここを道のゴールに合わせる
+export const GATE_ART = { src: 'images/camp-gate-s.png', w: 170, ox: 278, oy: 351 };
 export const GATE = { back: 88, enter: 0.3, queue: 0.09, queueMax: 1.2, shake: 0.4, merge: 0.6 }; // merge=この秒数以内に続けて着いた「−n」は1つにまとめる
 
 // 塔の耐久。atk を持つ敵(オーク・魔王)だけが、歩きながら射程内の塔を殴る（足は止めない）
