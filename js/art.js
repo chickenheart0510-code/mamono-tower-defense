@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -101,16 +101,17 @@ function bgImage(src) {
   if (!im) { im = new Image(); im.src = src; bgImages.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-// 絵を先にまとめて読み込む。stage があればその背景の絵も待つ（読めなくても止まらない）。
-// 背景の絵があるステージは、読めてから画面を出すので、プログラム描きの背景は出ない
+// 絵を先にまとめて読み込む。待つのはそのステージの背景と塔・敵の絵だけ。
+// 読めなくても止まらず、PRELOAD_TIMEOUT 秒待っても読めなければあきらめて始める（読めた絵は後から差し替わる）。
+// がれきの絵は塔が壊れるまで使わないので待たず、裏で読み込んでおく
 export function preloadAssets(stage) {
+  for (const t of Object.keys(RUBBLE_ART)) if (RUBBLE_ART[t].src) rubbleSprite(t);
   const waits = [];
-  const wait = im => { if (!(im.complete && im.naturalWidth)) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
-  for (const t of Object.keys(TOWER_ART)) { let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
-  for (const t of Object.keys(RUBBLE_ART)) { let im = rubbleImgs.get(t); if (!im) { im = new Image(); im.src = RUBBLE_ART[t].src; rubbleImgs.set(t, im); } wait(im); }
-  for (const t of Object.keys(ENEMY_ART)) { let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
+  const wait = im => { if (!im.complete) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
+  for (const t of Object.keys(TOWER_ART)) { if (!TOWER_ART[t].src) continue; let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
+  for (const t of Object.keys(ENEMY_ART)) { if (!ENEMY_ART[t].src) continue; let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
   if (stage && stage.bg) { bgImage(stage.bg); wait(bgImages.get(stage.bg)); }
-  return Promise.all(waits);
+  return Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, PRELOAD_TIMEOUT * 1000))]);
 }
 // 絵に土台がない置き場には、背景の絵の中の別の石の土台を切り取って貼る（BASE_CUT=背景の絵の中の切り取り範囲）
 function drawStoneBase(ctx, im, x, y, cut = BASE_CUT) {
@@ -240,7 +241,7 @@ function rubbleSprite(type) {
 // 絵のがれきを足もと(置き場の中心から foot 下)にそろえて描く。魔法の塔は紫にうっすら脈打って光る
 function drawRubbleSprite(ctx, t, im, now) {
   const A = RUBBLE_ART[t.type], [x0, y0, x1, y1] = A.box, sc = RUBBLE_ART.w / (x1 - x0), FOOT = TOWER_ART.foot;
-  const dx = t.x - ((x0 + x1) / 2) * sc, dy = t.y + FOOT - y1 * sc;
+  const dw = (x1 - x0) * sc, dh = (y1 - y0) * sc, dx = t.x - dw / 2, dy = t.y + FOOT - dh;
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(t.x, t.y + FOOT - 3, RUBBLE_ART.w * 0.42, 6, 0, 0, Math.PI * 2); ctx.fill();
   if (A.glow) {
     const cy = t.y + FOOT - (y1 - y0) * sc * 0.45, g = ctx.createRadialGradient(t.x, cy, 2, t.x, cy, RUBBLE_ART.w * 0.6), pu = 0.7 + 0.3 * Math.sin(now * 3);
@@ -248,7 +249,7 @@ function drawRubbleSprite(ctx, t, im, now) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, cy, RUBBLE_ART.w * 0.6, 0, Math.PI * 2); ctx.fill();
   }
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(im, dx, dy, 1024 * sc, 1024 * sc);
+  ctx.drawImage(im, dx, dy, dw, dh);
 }
 function drawRubbleCode(ctx, x, y) {
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + 15, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
