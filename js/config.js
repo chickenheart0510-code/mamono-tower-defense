@@ -314,7 +314,7 @@ export const STAGE_DEFS = [
     pads: [[660, 330], [380, 210], [120, 210], [850, 350], [450, 210], [190, 180], [600, 290], [730, 330], [300, 220], [920, 340], [110, 330], [490, 330], [560, 180], [830, 210]],
     mix: mix8, hpScale: 0.85, countScale: 0.75, oniHp: 1.1,
     horde: { ...HORDE, type: 'orc', count: 20, hpMult: 3.4, speedMult: 1.25 }, boss: false },
-  { name: 'ステージ9 城門前', theme: 'gate', bg: bgOf(9), startGold: 250,
+  { name: 'ステージ9 城門前', theme: 'gate', bg: bgOf(9), startGold: 250, gateArt: 'palisade', // 右下の柵のすき間に木の柵の陣の門を描き足す
     bgDim: [{ a: 0.42, poly: [[335, 296], [392, 296], [388, 320], [395, 360], [380, 410], [335, 450], [320, 540], [130, 540], [130, 460], [230, 430], [300, 400], [340, 350], [335, 320]] }], // 絵にだけある左下の石畳の太い道（敵の道に見えないよう暗く）
     path: [[-20, 270], [330, 270], [330, 130], [640, 130], [640, 410], [980, 410]],
     pads: [[210, 200], [530, 210], [760, 340], [390, 210], [110, 210], [700, 300], [830, 350], [460, 190], [580, 260], [270, 160], [110, 330], [540, 70], [900, 350], [580, 340], [240, 330], [700, 205], [760, 475]], // [700,205][760,475]は絵にだけある石の土台
@@ -370,7 +370,7 @@ function makeStage(index, diffKey = 'normal') {
   for (let i = 0; i < hordeTotal; i++) spawns.push({ t: H.t + i * H.gap / hc * hs, wave: 10, rt: i * H.gap / hc * hs * WAVES.spawnScale, type: H.type, lane: i % lanes, hpMult: H.hpMult * hs * (D.hordeHp || D.hp) * def.hpScale, speedMult: H.speedMult * D.speed, ...(hs < 1 ? { knockMul: ORC_SWARM.knock } : {}) });
   if (def.boss) spawns.push({ t: BOSS_TIME, wave: 11, rt: 0, type: 'boss', lane: 0, hpMult: (D.bossHp || D.hp) * def.bossHp }); // 魔王はステージ10だけ
   spawns.sort((a, b) => a.wave - b.wave || a.rt - b.rt);
-  return { name: def.name, theme: def.theme, ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [], ...(def.baseCut ? { baseCut: def.baseCut } : {}), ...(def.bgDim ? { bgDim: def.bgDim } : {}) } : {}), path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
+  return { name: def.name, theme: def.theme, ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [], ...(def.baseCut ? { baseCut: def.baseCut } : {}), ...(def.bgDim ? { bgDim: def.bgDim } : {}), ...(def.gateArt ? { gateArt: def.gateArt } : {}) } : {}), path: paths[0], paths, pads: def.pads, spawns, waveCount: def.boss ? 12 : 11, ...(def.startGold ? { startGold: def.startGold } : {}), boss: !!def.boss };
 }
 export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));
