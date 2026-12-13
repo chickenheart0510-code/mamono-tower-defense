@@ -286,9 +286,9 @@ export const STAGE_DEFS = [
     mix: mix3, hpScale: 0.85, countScale: 0.85, oniHp: 0.8,
     horde: { ...HORDE, type: 'wolf', count: 30, gap: 0.3, hpMult: 3.4, speedMult: 1.25 }, boss: false,
   },
-  { name: 'ステージ4 剣のオークの丘', theme: 'hill', bg: bgOf(4), drawnBases: [12], baseCut: { sx: 998, sy: 204, size: 76 },
+  { name: 'ステージ4 剣のオークの丘', theme: 'hill', bg: bgOf(4), drawnBases: [11], baseCut: { sx: 998, sy: 204, size: 76 }, // 入口すぐ下の置き場[100,170]は消した（番号が1つずれたので土台貼りは11）
     path: [[-20, 80], [300, 80], [300, 260], [100, 260], [100, 420], [620, 420], [620, 230], [980, 230]],
-    pads: [[190, 160], [210, 350], [510, 340], [740, 290], [100, 170], [280, 350], [740, 173], [680, 330], [350, 360], [360, 140], [40, 350], [560, 290], [840, 370], [238, 202]],
+    pads: [[190, 160], [210, 350], [510, 340], [740, 290], [280, 350], [740, 173], [680, 330], [350, 360], [360, 140], [40, 350], [560, 290], [840, 370], [238, 202]],
     mix: mix4, hpScale: 0.8, countScale: 0.8, oniHp: 1.05,
     horde: { ...HORDE, type: 'swordorc', count: 9, gap: 0.8, hpMult: 2.4, speedMult: 1.15 }, boss: false },
   { name: 'ステージ5 夜の見張り道', theme: 'night', bg: bgOf(5), drawnBases: [12], baseCut: { sx: 732, sy: 620, size: 76 },
