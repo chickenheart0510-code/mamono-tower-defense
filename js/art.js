@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, GATE_ART, PRELOAD_TIMEOUT } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -28,45 +28,6 @@ function drawCastleGate(ctx, gx, gy, th) {
   ctx.fillStyle = '#2a1a14'; ctx.beginPath(); ctx.moveTo(gx - 2, gy + 30); ctx.lineTo(gx - 2, gy - 8); ctx.arc(gx + 18, gy - 8, 20, Math.PI, 0); ctx.lineTo(gx + 38, gy + 30); ctx.closePath(); ctx.fill(); // 門のあな
   ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 4; ctx.stroke();
   ctx.fillStyle = th.dark ? '#8a1a2e' : '#b83a3a'; ctx.fillRect(gx + 44, gy - 52, 4, 20); ctx.fillRect(gx + 44, gy + 32, 4, 20); // 旗の柱
-}
-// 絵の陣（木の柵）の入口: 背景の絵に、水彩に合わせた木の柵の門を描き足す（stage.gateArt === 'palisade'）。
-// 赤いアーチ(drawGates)と同じ形・位置（gx-2〜gx+38、足もと gy+30、てっぺん gy-28）に合わせる
-// 門の絵（images/camp-gate-s.png。余白を切った軽い版）。読めるまではプログラム描きで代用
-const gateImg = { im: null };
-function gateArtImage() {
-  if (!gateImg.im) { gateImg.im = new Image(); gateImg.im.src = GATE_ART.src; }
-  return gateImg.im.complete && gateImg.im.naturalWidth ? gateImg.im : null;
-}
-function drawPalisadeGate(ctx, gx, gy) {
-  const im = gateArtImage();
-  if (im) { // 門の真ん中（GATE_ART.ox, oy）を、赤いアーチの足もと中央（gx+18, gy+30）に合わせる
-    const sc = GATE_ART.w / im.naturalWidth;
-    ctx.save(); ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = 'rgba(40,28,16,.22)'; ctx.beginPath(); ctx.ellipse(gx + 18, gy + 36, GATE_ART.w * 0.4, 9, 0, 0, 7); ctx.fill(); // 地面の影
-    ctx.drawImage(im, gx + 18 - GATE_ART.ox * sc, gy + 30 - GATE_ART.oy * sc, im.naturalWidth * sc, im.naturalHeight * sc);
-    ctx.restore(); return;
-  }
-  const wood = ['#8a6238', '#7a5430', '#94683c', '#6e4c2c'], line = 'rgba(40,24,12,.6)';
-  const stake = (x, yb, h, w, i) => { // とがった丸太1本（水彩っぽく少し透かして、ふちは細い茶線）
-    ctx.fillStyle = wood[i % 4]; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(x - w / 2, yb); ctx.lineTo(x - w / 2, yb - h + 6); ctx.lineTo(x, yb - h); ctx.lineTo(x + w / 2, yb - h + 6); ctx.lineTo(x + w / 2, yb); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 1; ctx.lineWidth = 1.2; ctx.strokeStyle = line; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,230,180,.22)'; ctx.fillRect(x - w / 2 + 1.5, yb - h + 8, 2, h - 12); // 光の当たる側
-  };
-  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const base = gy + 32;
-  ctx.fillStyle = 'rgba(40,28,16,.28)'; ctx.beginPath(); ctx.ellipse(gx + 18, base + 3, 78, 8, 0, 0, 7); ctx.fill(); // 地面の影
-  for (let i = 0; i < 6; i++) { stake(gx - 14 - i * 11, base - (i % 2) * 2, 46 - i * 2 - (i % 3) * 3, 10, i); stake(gx + 50 + i * 11, base - (i % 2) * 2, 46 - i * 2 - (i % 3) * 3, 10, i + 1); } // 左右の柵
-  ctx.strokeStyle = '#5a3c20'; ctx.lineWidth = 3; // 柵をつなぐ横木
-  for (const [x0, x1] of [[gx - 76, gx - 6], [gx + 44, gx + 114]]) for (const yy of [base - 28, base - 12]) { ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy + 1); ctx.stroke(); }
-  ctx.fillStyle = '#1f140e'; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(gx - 2, base); ctx.lineTo(gx - 2, gy - 8); ctx.arc(gx + 18, gy - 8, 20, Math.PI, 0); ctx.lineTo(gx + 38, base); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; // 門のあな（陣の中は暗く）
-  for (const x of [gx - 6, gx + 42]) { // 太い門柱
-    ctx.fillStyle = '#86592f'; ctx.fillRect(x - 6, gy - 34, 12, base - gy + 44); ctx.strokeStyle = line; ctx.lineWidth = 1.5; ctx.strokeRect(x - 6, gy - 34, 12, base - gy + 44);
-    ctx.fillStyle = '#6a4424'; ctx.beginPath(); ctx.moveTo(x - 7, gy - 34); ctx.lineTo(x, gy - 42); ctx.lineTo(x + 7, gy - 34); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,230,180,.25)'; ctx.fillRect(x - 4, gy - 30, 2.5, base - gy + 26);
-  }
-  ctx.fillStyle = '#7a5230'; ctx.fillRect(gx - 12, gy - 30, 60, 8); ctx.strokeStyle = line; ctx.strokeRect(gx - 12, gy - 30, 60, 8); // 門の上の横木
-  ctx.strokeStyle = '#5a3c20'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(gx - 12, gy - 22); ctx.lineTo(gx + 2, gy - 14); ctx.moveTo(gx + 48, gy - 22); ctx.lineTo(gx + 34, gy - 14); ctx.stroke(); // ななめの支え
-  ctx.restore();
 }
 const TEXT_Y_ART = 8; // 絵の門では「−n」を門の真ん中あたりに出す（上の置き場に重ならない）
 let gateText = false; // いまのステージが絵の門（木の柵）か。「−n」を門の上に出す
@@ -173,7 +134,7 @@ function drawBackground(ctx, stage) {
   if (!cv) {
     cv = document.createElement('canvas'); cv.width = WIDTH; cv.height = HEIGHT;
     const c = cv.getContext('2d');
-    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); for (const d of stage.bgDim || []) dimArea(c, d); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i], stage.baseCut)); if (stage.gateArt === 'palisade') for (const p of stage.paths || [stage.path]) { const g = gateOf(p); drawPalisadeGate(c, g.x, g.y); } }
+    if (im) { c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, WIDTH, HEIGHT); for (const d of stage.bgDim || []) dimArea(c, d); (stage.drawnBases || []).forEach(i => drawStoneBase(c, im, ...stage.pads[i], stage.baseCut)); }
     else paintBackground(c, stage);
     bgCache.set(key, cv);
   }
@@ -1004,7 +965,7 @@ export function clearEffects() { leakQueue.length = 0; gateHit.clear(); leakText
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
-  gateText = !!game.stage.gateArt; // 'palisade'=門の絵を描き足す / 'drawn'=背景の絵に門が描いてある
+  gateText = !!game.stage.gateArt; // 'drawn'=背景の絵に門が描いてある
   drawBackground(ctx, game.stage);
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
