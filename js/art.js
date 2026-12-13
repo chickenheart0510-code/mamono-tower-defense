@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, GATE_ART, PRELOAD_TIMEOUT } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -31,7 +31,21 @@ function drawCastleGate(ctx, gx, gy, th) {
 }
 // 絵の陣（木の柵）の入口: 背景の絵に、水彩に合わせた木の柵の門を描き足す（stage.gateArt === 'palisade'）。
 // 赤いアーチ(drawGates)と同じ形・位置（gx-2〜gx+38、足もと gy+30、てっぺん gy-28）に合わせる
+// 門の絵（images/camp-gate-s.png。余白を切った軽い版）。読めるまではプログラム描きで代用
+const gateImg = { im: null };
+function gateArtImage() {
+  if (!gateImg.im) { gateImg.im = new Image(); gateImg.im.src = GATE_ART.src; }
+  return gateImg.im.complete && gateImg.im.naturalWidth ? gateImg.im : null;
+}
 function drawPalisadeGate(ctx, gx, gy) {
+  const im = gateArtImage();
+  if (im) { // 門の真ん中（GATE_ART.ox, oy）を、赤いアーチの足もと中央（gx+18, gy+30）に合わせる
+    const sc = GATE_ART.w / im.naturalWidth;
+    ctx.save(); ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = 'rgba(40,28,16,.22)'; ctx.beginPath(); ctx.ellipse(gx + 18, gy + 36, GATE_ART.w * 0.4, 9, 0, 0, 7); ctx.fill(); // 地面の影
+    ctx.drawImage(im, gx + 18 - GATE_ART.ox * sc, gy + 30 - GATE_ART.oy * sc, im.naturalWidth * sc, im.naturalHeight * sc);
+    ctx.restore(); return;
+  }
   const wood = ['#8a6238', '#7a5430', '#94683c', '#6e4c2c'], line = 'rgba(40,24,12,.6)';
   const stake = (x, yb, h, w, i) => { // とがった丸太1本（水彩っぽく少し透かして、ふちは細い茶線）
     ctx.fillStyle = wood[i % 4]; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.moveTo(x - w / 2, yb); ctx.lineTo(x - w / 2, yb - h + 6); ctx.lineTo(x, yb - h); ctx.lineTo(x + w / 2, yb - h + 6); ctx.lineTo(x + w / 2, yb); ctx.closePath(); ctx.fill();
@@ -137,6 +151,7 @@ export function preloadAssets(stage) {
   const wait = im => { if (!im.complete) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
   for (const t of Object.keys(TOWER_ART)) { if (!TOWER_ART[t].src) continue; let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
   for (const t of Object.keys(ENEMY_ART)) { if (!ENEMY_ART[t].src) continue; let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
+  if (stage && stage.gateArt) { const gi = gateArtImage(); if (gi) wait(gi); }
   if (stage && stage.bg) { bgImage(stage.bg); wait(bgImages.get(stage.bg)); }
   return Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, PRELOAD_TIMEOUT * 1000))]);
 }
