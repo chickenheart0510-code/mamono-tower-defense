@@ -39,6 +39,8 @@
 
 - 砦の門（config.js の GATE）: 道の終点の手前 GATE.back px が門。敵は門まで歩き、中に吸い込まれて消える（城の上は歩かない）。門が揺れて赤く光り、「−n」が飛び、HUDの❤も1体ずつ減る（art.js の leakQueue。game.js の leak イベントに gx/gy/enemy を持たせている）。背景の絵がないステージは art.js drawCastleGate で砦を描く。敵は y の小さい順（奥から）に描いて手前が前に出る。道の幅の中での左右ずらしは黄金比で均等に散らす
 
+- 絵の陣の門（STAGE_DEFS の gateArt: 'palisade'、art.js drawPalisadeGate）: ステージ9は右下の柵のすき間（道のゴール）に木の柵の門を背景へ描き足す。赤いアーチと「−n」はその門の上に出る
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ
