@@ -375,13 +375,13 @@ export const STAGE_COUNT = STAGE_DEFS.length;
 export const STAGES = STAGE_DEFS.map((_, i) => makeStage(i));
 export const stageFor = (i, diffKey = 'normal') => makeStage(Math.min(Math.max(0, i), STAGE_COUNT - 1), diffKey);
 
-// チュートリアル。難しさ選択なし・誰でもクリアできる強さ。道と置き場はステージ1と同じ。
+// チュートリアル。難しさ選択なし・誰でもクリアできる強さ。道・置き場・背景の絵はステージ1と同じ。
 // waves=波ごとの敵 [種類, 数]、gap=出現の間隔、hp=敵の硬さ、atkMul=オークが塔を殴る強さ（修理を体験できるよう強め）
 // startGold/lives=最初のお金とライフ（多め）、rest=休憩秒数、firstDelay=最初の敵が来るまで、guide=js/tutorial.js のガイドの種類
 export const TUTORIAL_DEFS = [
-  { name: 'チュートリアル1 塔を置こう', guide: 'place', path: PATH, pads: PADS, startGold: 175, lives: 30, rest: 12, firstDelay: 14,
+  { name: 'チュートリアル1 塔を置こう', guide: 'place', path: PATH, pads: STAGE1_PADS, bg: STAGE1_BG, drawnBases: STAGE1_DRAWN_BASES, startGold: 175, lives: 30, rest: 12, firstDelay: 14,
     hp: 0.8, gap: 2.2, waves: [[['goblin', 4]], [['goblin', 6]], [['goblin', 8]]] },
-  { name: 'チュートリアル2 修理と強化', guide: 'repair', path: PATH, pads: PADS, startGold: 260, lives: 30, rest: 14, firstDelay: 14,
+  { name: 'チュートリアル2 修理と強化', guide: 'repair', path: PATH, pads: STAGE1_PADS, bg: STAGE1_BG, drawnBases: STAGE1_DRAWN_BASES, startGold: 260, lives: 30, rest: 14, firstDelay: 14,
     hp: 0.7, gap: 2.4, atkMul: 14, waves: [[['goblin', 2], ['orc', 1]], [['goblin', 3], ['orc', 2]], [['goblin', 4], ['orc', 2]]] },
 ];
 
@@ -396,7 +396,7 @@ function makeTutorial(index) {
     while (rest.length || orcs.length) { if (rest.length) mixed.push(rest.shift()); if (rest.length) mixed.push(rest.shift()); if (orcs.length) mixed.push(orcs.shift()); }
     mixed.forEach((type, i) => spawns.push({ t: w * 30 + i * def.gap, wave: w, rt: i * def.gap, type, hpMult: def.hp, speedMult: 1 }));
   });
-  return { name: def.name, theme: 'fort', path: def.path, paths: [def.path], pads: def.pads, spawns, waveCount: def.waves.length, tutorial: def.guide,
+  return { name: def.name, theme: 'fort', ...(def.bg ? { bg: def.bg, drawnBases: def.drawnBases || [] } : {}), path: def.path, paths: [def.path], pads: def.pads, spawns, waveCount: def.waves.length, tutorial: def.guide,
     startGold: def.startGold, lives: def.lives, rest: def.rest, firstDelay: def.firstDelay, atkMul: def.atkMul || 1 };
 }
 export const TUTORIAL_COUNT = TUTORIAL_DEFS.length;
