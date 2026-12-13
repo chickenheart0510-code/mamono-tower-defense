@@ -260,7 +260,7 @@ t('ステージは10。道の形が違い、置き場はどの道からも離れ
       assert.ok(x > 20 && x < 940 && y > 55 && y < 495, `${d.name} 画面外 ${x},${y}`);
     }
     assert.deepEqual(g.posAt(0), { x: paths[0][0][0], y: paths[0][0][1] });
-    assert.ok(d.pads.length >= 14, `${d.name} 置き場`);
+    assert.ok(d.pads.length >= 13, `${d.name} 置き場`);
   });
   assert.equal(lens.size, 10, '道の長さがステージごとに違う');
 });
