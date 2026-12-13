@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8">
+<!-- 全コース（チュートリアル2＋ステージ10）を実際に始めて、画面側のエラーを集める。test/smoke.mjs から使う -->
+<pre id="out">running</pre>
+<iframe src="../index.html?test=1" style="border:0;width:1280px;height:720px"></iframe>
+<script>
+const f = document.querySelector('iframe'), errors = [];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+f.onload = async () => {
+  const w = f.contentWindow, td = w.__td;
+  w.addEventListener('error', e => errors.push('PAGEERROR: ' + e.message));
+  w.addEventListener('unhandledrejection', e => errors.push('REJECTION: ' + (e.reason && e.reason.message || e.reason)));
+  const results = [];
+  for (let i = 0; i < 12; i++) {
+    const before = errors.length;
+    td.setStage(i);
+    try { await td.start(); await sleep(1200); } catch (e) { errors.push('start threw: ' + e.message); }
+    const g = td.game;
+    const ok = !!g && (g.stage || g.stageName || true) && w.document.getElementById('overlay').style.display === 'none';
+    results.push({ i, started: ok, errors: errors.slice(before) });
+  }
+  document.getElementById('out').textContent = 'SMOKE_RESULT ' + JSON.stringify({ results, errors });
+  document.title = 'done';
+};
+</script>

@@ -112,7 +112,6 @@ export function preloadAssets(stage) {
   const wait = im => { if (!im.complete) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
   for (const t of Object.keys(TOWER_ART)) { if (!TOWER_ART[t].src) continue; let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
   for (const t of Object.keys(ENEMY_ART)) { if (!ENEMY_ART[t].src) continue; let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
-  if (stage && stage.gateArt) { const gi = gateArtImage(); if (gi) wait(gi); }
   if (stage && stage.bg) { bgImage(stage.bg); wait(bgImages.get(stage.bg)); }
   return Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, PRELOAD_TIMEOUT * 1000))]);
 }

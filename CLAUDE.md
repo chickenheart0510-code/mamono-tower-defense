@@ -54,10 +54,11 @@
 - `courses.html` / `js/courses.js` : 作る人用のコース一覧ページ
 - `js/main.js` : 入力、ループ、UI、セーブ
 - `test/test.mjs` : ロジックの自動テスト（`node test/test.mjs`）
+- `test/smoke.mjs` / `test/smoke.html` : 実ブラウザ(chromium)で12コースを実際に始めてエラーを調べる（`node test/smoke.mjs`。画面側の消し忘れはロジックのテストでは見つからない）
 
 ## ルール
 - ロジック(game.js)から描画・DOMを呼ばない。見た目は art.js のみ。
 - 数値は config.js に置き、コードに直書きしない。
 - 動かす: `python3 -m http.server` で開く（ES modulesのため file:// 不可）。
-- 変更後は `node test/test.mjs` を通す。
+- 変更後は `node test/test.mjs` を通す。`node test/smoke.mjs` も通す。
 - 作業報告には「作ったこと・確かめた結果・できなかったこと・遊んで確かめてほしいところ」を書く。
