@@ -1004,7 +1004,7 @@ export function clearEffects() { leakQueue.length = 0; gateHit.clear(); leakText
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
-  gateText = game.stage.gateArt === 'palisade';
+  gateText = !!game.stage.gateArt; // 'palisade'=門の絵を描き足す / 'drawn'=背景の絵に門が描いてある
   drawBackground(ctx, game.stage);
   game.pads.forEach(([x, y], i) => {
     if (game.towers.some(t => t.pad === i)) return;
