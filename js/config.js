@@ -405,6 +405,8 @@ export const tutorialFor = i => makeTutorial(Math.min(Math.max(0, i), TUTORIAL_C
 
 // チュートリアル2のあとの魔王の登場。walkTime秒かけて道の入口から全長のwalkTo割まで歩いて止まる（だんだん遅くなる）。fade=画面が暗くなる秒数、hold=止まってから会話までの間
 export const CUTSCENE = { walkTime: 4, walkTo: 0.18, appear: 0.8, hold: 0.8, fade: 1.2 };
+// 絵の読み込みを待つ最長の秒数（回線が弱くてもこれ以上は待たずに始める）
+export const PRELOAD_TIMEOUT = 3;
 
 // 遊ぶ順番（キャンペーン）。ステージを増やすときは、STAGE_DEFS に足してここに { id, stage: 番号 } を1行足し、会話は js/story.js に同じ id で足す。
 // tutorial=TUTORIAL_DEFS の番号 / stage=STAGE_DEFS の番号。チュートリアルは難しさを選ばない
@@ -456,14 +458,14 @@ export const ENEMY_ART = {
   boss:     { src: 'images/enemy-demon-king-s.png', h: 3.3 },
 };
 
-// 壊れた塔のがれきの絵（images/rubble-*.png は1024x1024・まわり透明）。
-// box=絵の中のがれきの範囲[左,上,右,下]（1024基準）。w=画面での横幅(px)。置き場の石の土台(約50px)から大きくはみ出さない幅にする
+// 壊れた塔のがれきの絵（元の images/rubble-*.png は1024x1024・まわり透明。box で余白を切って小さくした *-s.png を使う）。
+// box=元の絵の中のがれきの範囲[左,上,右,下]（1024基準。-s.png はこの範囲だけ）。w=画面での横幅(px)。置き場の石の土台(約50px)から大きくはみ出さない幅にする
 // glow=がれきのうっすらした光(RGB)。魔法の塔は紫が少なく弓兵と見分けにくいので紫に光らせる
 export const RUBBLE_ART = {
   w: 54,
-  archer: { src: 'images/rubble-archer.png', box: [70, 304, 948, 846] },
-  ice:    { src: 'images/rubble-ice.png',    box: [90, 352, 934, 834] },
-  mage:   { src: 'images/rubble-mage.png',   box: [72, 328, 934, 858], glow: '190,110,255' },
+  archer: { src: 'images/rubble-archer-s.png', box: [70, 304, 948, 846] },
+  ice:    { src: 'images/rubble-ice-s.png',    box: [90, 352, 934, 834] },
+  mage:   { src: 'images/rubble-mage-s.png',   box: [72, 328, 934, 858], glow: '190,110,255' },
 };
 
 // 塔の絵（images/tower-*.png は1024x1024。軽くした 384x384 の *-s.png を使う）
