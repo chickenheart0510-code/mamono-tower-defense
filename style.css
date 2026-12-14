@@ -21,19 +21,33 @@ button:disabled{opacity:.45;cursor:default}
 #rotate{display:none;position:fixed;inset:0;z-index:10;background:#111;align-items:center;justify-content:center;text-align:center;font-size:8vw;line-height:1.5}
 @media (orientation:portrait) and (max-width:900px) and (pointer:coarse) and (hover:none){#rotate{display:flex}#app{display:none}}
 
-/* スマホ横画面: 塔ボタンは右の縦列に出してマップと重ねない。上はアドレスバー分の余白 */
+/* 塔ボタンは地図(960×540)に重ねない。
+   横長の窓: 右の縦列に出す(--side)。地図とボタンが窓に収まるよう全体を縮める。
+   縦長・細い窓: 地図の下に横並び(--barh)。 */
+#app{--barh:84px;padding-bottom:calc(var(--barh) + env(safe-area-inset-bottom))}
+#stage{max-height:none;width:min(100%,calc((100dvh - var(--barh) - env(safe-area-inset-top) - env(safe-area-inset-bottom))*16/9))}
+#bar{top:100%;bottom:auto;height:var(--barh);box-sizing:border-box;background:none;padding:6px 0 0}
+#bar button{padding:3px 4px;line-height:1.2}
+.twi{height:clamp(24px,6dvh,40px)}
+.tw small{display:none}
+@media (orientation:landscape) and (min-aspect-ratio:5/4){
+  #app{--side:clamp(92px,11vw,190px);padding-bottom:env(safe-area-inset-bottom)}
+  #stage{margin-right:var(--side);width:min(calc(100% - var(--side)),calc((100dvh - 12px)*16/9));max-height:calc(100dvh - 12px)}
+  #bar{top:0;bottom:0;left:100%;right:auto;height:auto;width:var(--side);flex-direction:column;gap:4px;padding:0 0 0 4px}
+  #bar button{font-size:clamp(11px,1.3vw,18px)}
+  .tw small{display:inline}
+  .twi{height:clamp(24px,10dvh,64px)}
+  .tw{flex:1}#ult{flex:1.2}
+}
 @media (orientation:landscape) and (max-height:520px){
   #app{padding-top:max(env(safe-area-inset-top),6px)}
-  #stage{--side:92px;margin-right:var(--side);width:min(calc(100% - var(--side)),calc((100dvh - 12px)*16/9));max-height:calc(100dvh - 12px)}
   #hud{gap:10px;padding:2px 8px;font-size:12px}
   #hud button{font-size:11px;padding:2px 6px}
-  #bar{top:0;bottom:0;left:100%;right:auto;width:var(--side);flex-direction:column;gap:4px;padding:0 0 0 4px;background:none;box-sizing:border-box}
-  #bar button{font-size:11px;padding:3px 2px;line-height:1.2}
+  #bar button{font-size:11px}
   #overlay{gap:4px;padding-top:28px;box-sizing:border-box;font-size:12px}
   #overlay h1{font-size:20px}
   .tw small{display:none}
   .twi{height:clamp(24px,13dvh,40px)}
-  .tw{flex:1}#ult{flex:1.2}
   #gaugeBox{height:6px;margin-top:2px}
 }
 #overlay .diffs{display:flex;gap:8px}
