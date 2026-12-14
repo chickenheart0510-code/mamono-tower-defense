@@ -78,5 +78,27 @@ export const STORY = {
   },
 };
 
+// エンディング（ステージ10の突入の場面のあと）。文はここだけ書き換えればよい。
+// scenes: bg=背景（config.js の ENDING.bgs のキー）、lines=会話（[話す人, セリフ]）。場面の間はゆっくり暗くなって明るくなる。
+// 場面1のせりふはステージ10の after と同じもの（ここを直すと両方変わる）。
+export const ENDING = {
+  scenes: [
+    { bg: 'castle', lines: STORY.stage10.after }, // 魔王の城（少し暗く）
+    { bg: 'sunset', lines: [['弓兵', '隊長、全員無事です'], ['魔法使い', '……ガルド隊長も、きっと見ていますね']] }, // 夕焼けの砦に帰る
+    { bg: 'sunset', lines: [['主人公', 'ここが、俺たちの持ち場だ']] }, // 砦の前
+  ],
+  // スタッフロール。下から上へ流れる。[大きさ, 文字]（'' は空き）
+  credits: [
+    ['title', '魔物の大群を\n吹き飛ばせ'],
+    ['gap', ''],
+    ['role', '企画・確認'], ['name', 'やす'],
+    ['gap', ''],
+    ['role', 'ゲームづくり'], ['name', 'Claude'],
+    ['gap', ''],
+    ['role', '絵'], ['name', 'Gemini'],
+  ],
+  fin: 'おしまい',
+};
+
 // 会話がないステージは空（そのまま始まる）
 export const storyFor = (id, when) => (STORY[id] && STORY[id][when]) || [];

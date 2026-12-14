@@ -579,3 +579,13 @@ t('入口の10%の敵には塔・雷・隕石・必殺魔法が当たらない�
   }
 });
 console.log(`\n${n} tests passed`);
+import { ENDING } from '../js/story.js';
+import { ENDING_VIEW } from '../js/config.js';
+t('エンディング: 3場面の会話（2〜3行以内）とスタッフロール', () => {
+  assert.equal(ENDING.scenes.length, 3);
+  assert.deepEqual(ENDING.scenes[0].lines, STORY.stage10.after, '場面1は今の最後のせりふ');
+  for (const s of ENDING.scenes) { assert.ok(ENDING_VIEW.bgs[s.bg], s.bg); assert.ok(s.lines.length >= 1 && s.lines.length <= 3); for (const [w] of s.lines) assert.ok(SPEAKERS[w], w); }
+  const txt = ENDING.credits.map(c => c[1]).join('|');
+  for (const w of ['吹き飛ばせ', 'やす', 'Claude', 'Gemini']) assert.ok(txt.includes(w), w);
+  assert.equal(ENDING.fin, 'おしまい');
+});

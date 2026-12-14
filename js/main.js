@@ -1,7 +1,7 @@
 // 入力・ゲームループ・UI・セーブ
-import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
-import { STORY, storyFor, SPEAKERS } from './story.js';
+import { STORY, ENDING, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
@@ -85,7 +85,9 @@ function showMenu() {
   const diffs = isTutorial(stageIndex)
     ? '<div>チュートリアルは難しさなし。だれでもクリアできるよ</div><div class="diffs"><button data-go="1">はじめる</button></div>'
     : `<div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
-  ov.innerHTML = `${result}<div class="stages">${stages}</div>${diffs}`;
+  const endBtn = TEST_MODE ? '<div><button data-ending="1">エンディングだけ見る（確認用）</button></div>' : '';
+  ov.innerHTML = `${result}<div class="stages">${stages}</div>${endBtn}${diffs}`;
+  ov.querySelectorAll('[data-ending]').forEach(b => b.onclick = () => startEnding());
   ov.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start());
   // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
   ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { difficulty = b.dataset.diff; start(); });
@@ -211,6 +213,34 @@ function updatePanel() {
   panel.style.top = (above >= 30 ? above : t.y * sy + 24 * sy + 6) + 'px';
 }
 
+// エンディング: 暗転→場面の会話→暗転…→スタッフロール→「おしまい」→タップでタイトルへ。文は story.js の ENDING
+let ending = null; // { scene: 背景キーまたはnull, credits: スタッフロール開始時刻 or null, over: 終了済み, token }
+const wait = sec => new Promise(r => setTimeout(r, sec * 1000));
+async function startEnding() {
+  const token = {}; ending = { scene: null, credits: null, ready: false, token };
+  art.preloadEnding(); sound.unlock();
+  $('overlay').style.display = 'none'; $('overlay').innerHTML = '';
+  stageEl.classList.remove('title-mode'); stageEl.classList.add('cutscene'); stageEl.classList.add('ending');
+  const alive = () => ending && ending.token === token;
+  const F = ENDING_VIEW.fade;
+  setFade(true); await wait(F + 0.2); if (!alive()) return; // ゆっくり暗くなる
+  for (const sc of ENDING.scenes) {
+    ending.scene = sc.bg; setFade(false); await wait(F); if (!alive()) return; // 場面を出してゆっくり明るくなる
+    await new Promise(r => playDialog(sc.lines, r)); if (!alive()) return;
+    setFade(true); await wait(F + 0.2); if (!alive()) return;
+  }
+  ending.scene = null; ending.credits = performance.now(); setFade(false); await wait(F); if (!alive()) return;
+  $('endskip').hidden = false;
+}
+// スタッフロールは飛ばせる（飛ばすと「おしまい」まで進む）
+$('endskip').onclick = e => { e.stopPropagation(); if (ending && ending.credits != null) ending.credits = performance.now() - 1e6; };
+function leaveEnding() {
+  ending = null; game = null; $('endskip').hidden = true; dlg.hidden = true; dlgState = null; dialogOpen = false;
+  stageEl.classList.remove('ending', 'cutscene'); setFade(false);
+  art.clearEffects(); showOpening();
+}
+canvas.addEventListener('click', () => { if (ending && ending.over) leaveEnding(); });
+
 // 「横向きにしてね」はタッチ操作の端末(スマホ等)が縦向きのときだけ。style.css の #rotate と同じ条件
 const portrait = () => matchMedia('(orientation: portrait) and (max-width: 900px) and (pointer: coarse) and (hover: none)').matches;
 
@@ -227,6 +257,12 @@ function drawCutBoss() {
 let last = performance.now();
 function frame(nowMs) {
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  if (ending) {
+    if (ending.credits != null) ending.over = art.drawCredits(ctx, ENDING.credits, (nowMs - ending.credits) / 1000, ENDING.fin);
+    else art.drawEndingScene(ctx, ending.scene);
+    if (ending.over) $('endskip').hidden = true;
+    requestAnimationFrame(frame); return;
+  }
   if (!game) art.drawTitleScene(ctx, nowMs / 1000);
   if (game) {
     if (!paused && !dialogOpen && !portrait() && game.state === 'playing') {
@@ -278,7 +314,7 @@ function frame(nowMs) {
         if (sd.bossAppears) setTimeout(() => { cut = { kind: 'boss', t: 0, t0: performance.now() }; }, 800); // 魔王が道の奥に姿を見せてから会話
         else if (sd.charge) setTimeout(() => { cut = { kind: 'charge', t: 0, t0: performance.now() }; stageEl.classList.add('cutscene'); }, 800); // 兵隊が城へ突入してから会話（会話中も最後の絵を出しておく）
         else setTimeout(after, 800);
-        afterCut = sd.charge ? () => playDialog(storyFor(id, 'after'), showMenu) : after;
+        afterCut = sd.charge ? () => { cut = null; startEnding(); } : after; // ステージ10: 突入の場面のあとエンディング（場面1が今までの最後のせりふ）
       } else setTimeout(showMenu, 800);
     }
   }
