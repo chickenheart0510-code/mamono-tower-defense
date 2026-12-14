@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, ENDING_VIEW } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -1219,4 +1219,46 @@ export function drawTitleScene(ctx, now) {
   drawFortScene(ctx, now);
   const v = ctx.createLinearGradient(0, 0, 0, HEIGHT); v.addColorStop(0, 'rgba(0,0,0,.35)'); v.addColorStop(0.45, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.4)'); // タイトル文字が読みやすいように
   ctx.fillStyle = v; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+}
+
+// エンディング: 今ある背景を暗く／夕焼け色にして使い回す。scene は ENDING_VIEW.bgs のキー（null なら黒）
+export function drawEndingScene(ctx, key) {
+  const v = ENDING_VIEW.bgs[key];
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  if (!v) return;
+  const im = bgImage(v.src);
+  if (im) { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, WIDTH, HEIGHT); }
+  else { ctx.fillStyle = '#2a2030'; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+  if (v.tint) { ctx.fillStyle = v.tint; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+  if (v.dim) { ctx.fillStyle = `rgba(0,0,10,${v.dim})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
+}
+export function preloadEnding() { for (const k of Object.keys(ENDING_VIEW.bgs)) bgImage(ENDING_VIEW.bgs[k].src); }
+// スタッフロール: 下から上へ流れる。t=経過秒。全部流れて「おしまい」が出きったら true
+export function drawCredits(ctx, lines, t, fin) {
+  const E = ENDING_VIEW, size = { title: 46, role: 20, name: 30 };
+  ctx.fillStyle = '#05050f'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const rows = [];
+  for (const [kind, text] of lines) for (const part of String(text).split('\n')) rows.push({ kind, text: part, h: kind === 'gap' ? E.gap : kind === 'title' ? size.title + 8 : kind === 'role' ? size.role + 10 : size.name + 12 });
+  const total = rows.reduce((a, r) => a + r.h, 0);
+  const maxScroll = HEIGHT + 30 + total - HEIGHT * 0.5; // 最後の行が画面の真ん中あたりで止まる
+  const scroll = Math.min(t * E.speed, maxScroll);
+  let y = HEIGHT + 30 - scroll;
+  for (const r of rows) {
+    if (r.kind !== 'gap' && y > -40 && y < HEIGHT + 40) {
+      ctx.font = `bold ${size[r.kind]}px sans-serif`;
+      ctx.fillStyle = r.kind === 'title' ? '#ffe9a8' : r.kind === 'role' ? '#9fb4d8' : '#fff';
+      if (r.kind === 'title') { ctx.shadowColor = '#ff7a2a'; ctx.shadowBlur = 14; }
+      ctx.fillText(r.text, WIDTH / 2, y);
+      ctx.shadowBlur = 0;
+    }
+    y += r.h;
+  }
+  const k = Math.min(1, (t - maxScroll / E.speed) / 1.2); // 流れきったら「おしまい」
+  if (k <= 0 || !fin) return false;
+  ctx.globalAlpha = k; ctx.font = 'bold 56px sans-serif'; ctx.fillStyle = '#ffe9a8'; ctx.shadowColor = '#ff7a2a'; ctx.shadowBlur = 16;
+  ctx.fillText(fin, WIDTH / 2, HEIGHT * 0.78); ctx.shadowBlur = 0;
+  if (k >= 1) { ctx.font = '16px sans-serif'; ctx.fillStyle = '#aaa'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 5); ctx.fillText('▼ タップでタイトルへ', WIDTH / 2, HEIGHT * 0.9); }
+  ctx.globalAlpha = 1;
+  return k >= 1;
 }

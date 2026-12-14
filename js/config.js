@@ -432,6 +432,11 @@ export const COURSE_INFO = {
 };
 
 // ステージ10で魔王を倒したあとの「兵隊たちが城へ突入する」場面。time=全体の秒数（数秒）、soldiers=兵隊の数
+// エンディング（文は story.js の ENDING）。bgs=使い回す背景（dim=暗さ、tint=夕焼けの色の重ね）、fade=暗転・明転それぞれの秒、speed=スタッフロールの速さ(px/秒)、gap=行の間隔
+export const ENDING_VIEW = {
+  bgs: { castle: { src: 'images/stage10-bg.png', dim: 0.4 }, sunset: { src: STAGE1_BG, tint: 'rgba(255,95,20,0.55)', dim: 0.18 } },
+  fade: 1.6, speed: 38, gap: 34, finHold: 1.5,
+};
 export const CHARGE = { time: 5, soldiers: 22 };
 export const CAMPAIGN_NAMES = CAMPAIGN.map(c => (c.tutorial != null ? TUTORIAL_DEFS[c.tutorial].name : STAGE_DEFS[c.stage].name));
 
