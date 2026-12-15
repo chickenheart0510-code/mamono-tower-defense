@@ -27,6 +27,7 @@
 - 塔の絵: 3つの塔は images/tower-*.png（Lv1の絵。軽くした *-s.png を使う）。大きさ・足もとは config.js の TOWER_ART でそろえる。Lv2/3は同じ絵に光・旗・星を重ね、撃つ動き・ひびも絵の上に重ねる（art.js drawTowerSprite）。塔選択ボタンにも絵を使う。絵が読めるまではプログラム描きで代用
 - 敵の絵: ゴブリン/ウルフ/オーク/魔王は images/enemy-*.png（透明背景、右向き）。余白を切って軽くした enemy-*-s.png を使う（剣のオーク・トロルはオークの絵の色違い、コウモリはプログラム描きのまま）。大きさは config.js の ENEMY_ART、描画は art.js drawMonsterSprite（歩きの上下・殴る傾き・白フラッシュ・吹き飛びは従来のまま）。絵が読めるまではプログラム描きで代用
 - 読み込み: 待つのはそのステージの背景と塔・敵の絵だけ。3秒（PRELOAD_TIMEOUT）待っても読めなければ始める。がれきの絵（rubble-*-s.png。余白を切った軽い版）は裏で読む。背景 stageN-bg.png は軽いWebP（拡張子は.pngのまま）
+- 絵の読み込み直し（art.loadImage / retryElement、IMAGE_RETRY）: 背景・塔・敵・がれき・挿絵・顔が読めなかったら、遊びながら裏で待ちを延ばして読み直し、読めた時点で絵に切り替わる。`node test/retry.mjs`（最初の2回を503にして遅くする）で確認
 - 見た目は仮。絵は後で差し替えられるよう分離済み
 
 - チュートリアル2面＋ストーリー会話: 遊ぶ順は `CAMPAIGN`（config.js）= チュートリアル1・2→ステージ1〜10。チュートリアルは難しさ選択なし（TUTORIAL_DEFS）。押す場所を光らせる＋短い説明は js/tutorial.js。会話は画面下の枠（タップで次へ・スキップ付き）。会話文は js/story.js に集約（クリア後の会話が中心。チュートリアル2は、クリア後に魔王が道の奥にゲーム画面で姿を見せる→会話→暗転→会話。数値は config.js の CUTSCENE）。チュートリアル中は「次の波を呼ぶ」を隠して説明と重ならないようにしている。ステージを増やすときは STAGE_DEFS（CAMPAIGN は自動で並ぶ）・STORY に足す。ステージ10で魔王を倒すと、兵隊が城へ突入する場面（art.drawCharge、数秒。CHARGE、STORY の charge）→最後の会話。セーブは ver:2（古いセーブは migrateSave で移行）
@@ -48,7 +49,7 @@
 - 会話の顔のカットイン: 会話の枠の横に話す人の顔（images/face-*-s.png。FACE_ART、config.js）。味方は左、魔王は右（左右反転で内側向き）。人が変わるとすっと入り、同じ人が続けばそのまま。「魔王（声）」は黒い影。DOM（#face-left/#face-right）で main.js の showFace が出す。軽い版は `python3 tools/make-light-images.py`（要Pillow）で作る
 - タイトルの絵: images/title-bg-s.png（TITLE_ART、config.js）をゆっくりズーム（art.drawTitleScene）。文字は城をよけて右上の空に。読めるまでは従来のプログラム描き（drawTitleSceneFallback）
 
-- ストーリーの挿絵（config.js の SCENE_ART、images/scene-*-s.png の軽いWebP。`python3 tools/make-light-images.py` で作る）: 会話の後ろに画面いっぱい（#illust。枠のうしろは #shade で暗くする）。切り替えは暗転→明転（CUTSCENE.fade）。1=チュートリアル2で魔王が見えたあと、2=その暗転のあと、3=ステージ4クリア後（story.js の afterScene / afterDarkScene）。1〜3は初めてクリアしたときだけ（main.js の first）。4=突入のあと（新せりふ「みんな、続け！」）・5=エンディング場面2・3の背景は毎回（ENDING.scenes の bg=charge/return、ENDING_VIEW.bgs）。?test=1 のステージ選択に「挿絵の場面だけ見る」ボタン（previewScenes）
+- ストーリーの挿絵（config.js の SCENE_ART、images/scene-*-s.png の軽いWebP。`python3 tools/make-light-images.py` で作る）: 会話の後ろに画面いっぱい（#illust。枠のうしろは #shade で暗くする）。切り替えは暗転→明転（CUTSCENE.fade）。1=チュートリアル2で魔王が見えたあと、2=その暗転のあと、3=ステージ4クリア後（story.js の afterScene / afterDarkScene）。1〜3はクリアのたびに毎回（スキップを押すと残りの挿絵の場面ごと飛ばす）。4=突入のあと（新せりふ「みんな、続け！」）・5=エンディング場面2・3の背景は毎回（ENDING.scenes の bg=charge/return、ENDING_VIEW.bgs）。?test=1 のステージ選択に「挿絵の場面だけ見る」ボタン（previewScenes）
 
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告。塔ボタンは地図に重ねない（横長の窓=地図の右に縦並び、縦長・細い窓=地図の下に横並び。どちらも全体を縮めて窓に収める）

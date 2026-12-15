@@ -411,6 +411,8 @@ export const tutorialFor = i => makeTutorial(Math.min(Math.max(0, i), TUTORIAL_C
 export const CUTSCENE = { walkTime: 4, walkTo: 0.18, appear: 0.8, hold: 0.8, fade: 1.2 };
 // 絵の読み込みを待つ最長の秒数（回線が弱くてもこれ以上は待たずに始める）
 export const PRELOAD_TIMEOUT = 3;
+// 絵の読み込みに失敗したとき、遊びながら裏で読み直す。max=最大の回数、base=最初の待ち秒（倍々に増やす）、cap=待ちの上限秒
+export const IMAGE_RETRY = { max: 12, base: 1, cap: 20 };
 
 // 遊ぶ順番（キャンペーン）。ステージを増やすときは、STAGE_DEFS に足してここに { id, stage: 番号 } を1行足し、会話は js/story.js に同じ id で足す。
 // tutorial=TUTORIAL_DEFS の番号 / stage=STAGE_DEFS の番号。チュートリアルは難しさを選ばない

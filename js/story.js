@@ -30,7 +30,7 @@ export const STORY = {
     ],
     bossAppears: true,
     after: [['ガルド隊長', 'あれは俺が止める。お前は砦に残れ。持ち場を守れ、それが命令だ']],
-    afterScene: 'departure', // 初めてクリアしたときだけ挿絵（SCENE_ART）。2回目からは会話だけ
+    afterScene: 'departure', // クリアのたびに毎回挿絵（SCENE_ART）。スキップで飛ばせる
     afterDark: [['弓兵', '隊長は戻りませんでした。……この兜を、あなたに、と']],
     afterDarkScene: 'helmet',
   },

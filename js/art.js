@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, ENDING_VIEW, TITLE_ART } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, IMAGE_RETRY, ENDING_VIEW, TITLE_ART } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -96,11 +96,39 @@ function paintBackground(ctx, stage) {
   const seen = new Set();
   for (const p of paths) { const g = gateOf(p), k = gateKey(g.x, g.y); if (!seen.has(k)) { seen.add(k); drawCastleGate(ctx, g.x, g.y, th); } }
 }
+// ---- 絵の読み込み直し ----
+// 読み込みに失敗した絵（スマホの弱い回線など）は、遊んでいる間に裏で待ち時間を延ばしながら読み直す。読めた時点で、描く側が絵に切り替わる。
+// 失敗した絵に同じ名前でつなぎ直すと失敗を覚えていることがあるので、読み直しは ?r=回数 を付けて新しく取りに行く
+const withRetryTag = (src, n) => n ? src + (src.includes('?') ? '&' : '?') + 'r=' + n : src;
+const retryDelay = n => Math.min(IMAGE_RETRY.base * 2 ** n, IMAGE_RETRY.cap) * 1000;
+const stuckImgs = new Set(); // 読み直しをあきらめた絵（回線が戻ったら online でもう一度）
+function watchRetry(el, src, setSrc) {
+  let n = 0, timer = 0;
+  const go = () => { timer = 0; setSrc(withRetryTag(src, n)); };
+  el.addEventListener('error', () => {
+    if (timer) return;
+    if (n >= IMAGE_RETRY.max) { stuckImgs.add({ n: 0, go: () => { n = 0; go(); } }); return; }
+    timer = setTimeout(go, retryDelay(n)); n++;
+  });
+  return go;
+}
+export function loadImage(src) { const im = new Image(); watchRetry(im, src, s => { im.src = s; })(); return im; }
+// すでにある <img> 要素（顔のカットインなど）が読めなかったとき、同じ絵を読み直す（srcが変わったら回数を数え直す）
+export function retryElement(img) {
+  let base = '', n = 0, timer = 0;
+  img.addEventListener('error', () => {
+    const cur = img.getAttribute('src'); if (!cur || timer) return;
+    if (cur !== base && !cur.startsWith(base + (base.includes('?') ? '&r=' : '?r='))) { base = cur; n = 0; }
+    if (n >= IMAGE_RETRY.max) return;
+    timer = setTimeout(() => { timer = 0; img.src = withRetryTag(base, n); }, retryDelay(n)); n++;
+  });
+}
+if (typeof addEventListener === 'function') addEventListener('online', () => { for (const x of stuckImgs) x.go(); stuckImgs.clear(); });
 // 絵の背景（stage.bg）。読み込み中はプログラム描きの背景で代用し、読めたら絵に切り替える
 const bgImages = new Map();
 function bgImage(src) {
   let im = bgImages.get(src);
-  if (!im) { im = new Image(); im.src = src; bgImages.set(src, im); }
+  if (!im) { im = loadImage(src); bgImages.set(src, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 // 絵を先にまとめて読み込む。待つのはそのステージの背景と塔・敵の絵だけ。
@@ -110,8 +138,8 @@ export function preloadAssets(stage) {
   for (const t of Object.keys(RUBBLE_ART)) if (RUBBLE_ART[t].src) rubbleSprite(t);
   const waits = [];
   const wait = im => { if (!im.complete) waits.push(new Promise(r => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })); };
-  for (const t of Object.keys(TOWER_ART)) { if (!TOWER_ART[t].src) continue; let im = towerImgs.get(t); if (!im) { im = new Image(); im.src = TOWER_ART[t].src; towerImgs.set(t, im); } wait(im); }
-  for (const t of Object.keys(ENEMY_ART)) { if (!ENEMY_ART[t].src) continue; let e = enemyImgs.get(t); if (!e) { e = { im: new Image(), white: null }; e.im.src = ENEMY_ART[t].src; enemyImgs.set(t, e); } wait(e.im); }
+  for (const t of Object.keys(TOWER_ART)) { if (!TOWER_ART[t].src) continue; let im = towerImgs.get(t); if (!im) { im = loadImage(TOWER_ART[t].src); towerImgs.set(t, im); } wait(im); }
+  for (const t of Object.keys(ENEMY_ART)) { if (!ENEMY_ART[t].src) continue; let e = enemyImgs.get(t); if (!e) { e = { im: loadImage(ENEMY_ART[t].src), white: null }; enemyImgs.set(t, e); } wait(e.im); }
   if (stage && stage.bg) { bgImage(stage.bg); wait(bgImages.get(stage.bg)); }
   return Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, PRELOAD_TIMEOUT * 1000))]);
 }
@@ -237,7 +265,7 @@ function drawTower(ctx, t, game, now) {
 const rubbleImgs = new Map();
 function rubbleSprite(type) {
   let im = rubbleImgs.get(type);
-  if (!im) { im = new Image(); im.src = RUBBLE_ART[type].src; rubbleImgs.set(type, im); }
+  if (!im) { im = loadImage(RUBBLE_ART[type].src); rubbleImgs.set(type, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 // 絵のがれきを足もと(置き場の中心から foot 下)にそろえて描く。魔法の塔は紫にうっすら脈打って光る
@@ -326,7 +354,7 @@ function drawTowerBody(ctx, t, game, now) {
 const towerImgs = new Map();
 function towerSprite(type) {
   let im = towerImgs.get(type);
-  if (!im) { im = new Image(); im.src = TOWER_ART[type].src; towerImgs.set(type, im); }
+  if (!im) { im = loadImage(TOWER_ART[type].src); towerImgs.set(type, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 // 絵を足もと(0,foot)にそろえて描く。呼び出し側で translate(t.x,t.y)+scale(Lvの大きさ)済み。
@@ -549,7 +577,7 @@ const enemyImgs = new Map();
 function enemySprite(type) {
   const A = ENEMY_ART[type]; if (!A) return null;
   let e = enemyImgs.get(type);
-  if (!e) { e = { im: new Image(), white: null }; e.im.src = A.src; enemyImgs.set(type, e); }
+  if (!e) { e = { im: loadImage(A.src), white: null }; enemyImgs.set(type, e); }
   if (!(e.im.complete && e.im.naturalWidth)) return null;
   if (!e.white) {
     const c = document.createElement('canvas'); c.width = e.im.naturalWidth; c.height = e.im.naturalHeight;
