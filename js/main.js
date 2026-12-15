@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, FACE_ART, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, ENDING, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
@@ -61,7 +61,7 @@ function showOpening() {
   opening = true; stageEl.classList.add('title-mode');
   const ov = $('overlay');
   ov.style.display = 'flex'; ov.classList.add('opening');
-  ov.innerHTML = '<div class="logo">魔物の大群を<br>吹き飛ばせ</div><div class="tagline">― 持ち場を守れ ―</div><button class="startbtn" id="startbtn">はじめる</button>';
+  ov.innerHTML = '<div class="titleblock"><div class="logo">魔物の大群を<br>吹き飛ばせ</div><div class="tagline">― 持ち場を守れ ―</div></div><button class="startbtn" id="startbtn">はじめる</button>';
   $('startbtn').onclick = leaveOpening;
 }
 function leaveOpening() {
@@ -100,22 +100,38 @@ let dlgState = null;
 function playDialog(lines, done) {
   if (!lines.length) { if (done) done(); return; }
   dlgState = { lines, i: 0, done };
-  dialogOpen = true; dlg.hidden = false; showLine();
+  dialogOpen = true; dlg.hidden = false; faceWho = null; showLine();
+}
+// 顔のカットイン。しゃべる人が変わったら横からすっと入る（同じ人が続くときはそのまま）。味方は左、魔王は右
+const faceEl = { left: $('face-left'), right: $('face-right') };
+let faceWho = null;
+for (const k of Object.keys(FACE_ART)) new Image().src = FACE_ART[k].src; // 先に読んでおく（軽い版）
+function showFace(who) {
+  if (who === faceWho) return;
+  faceWho = who;
+  const A = FACE_ART[who];
+  for (const side of ['left', 'right']) {
+    const el = faceEl[side], on = A && A.side === side;
+    el.hidden = !on; el.classList.remove('in');
+    if (on) { const img = el.firstChild; img.src = A.src; img.classList.toggle('shadow', !!A.shadow); void el.offsetWidth; el.classList.add('in'); }
+  }
+  dlg.classList.toggle('with-left', !!A && A.side === 'left'); dlg.classList.toggle('with-right', !!A && A.side === 'right');
 }
 function showLine() {
-  const [who, text] = dlgState.lines[dlgState.i];
+  const [who, text] = dlgState.lines[dlgState.i]; showFace(who);
   $('dlg-who').textContent = who; $('dlg-who').style.color = SPEAKERS[who] || '#fff';
   dlg.style.borderColor = SPEAKERS[who] || '#ccc';
   $('dlg-text').textContent = '「' + text + '」';
 }
 function endDialog() {
-  const d = dlgState; dlgState = null; dialogOpen = false; dlg.hidden = true;
+  const d = dlgState; dlgState = null; dialogOpen = false; dlg.hidden = true; showFace(null); faceWho = null;
   if (d && d.done) d.done();
 }
 dlg.onclick = () => { if (!dlgState) return; if (++dlgState.i >= dlgState.lines.length) endDialog(); else showLine(); };
+faceEl.left.onclick = faceEl.right.onclick = () => dlg.onclick();
 $('dlg-skip').onclick = e => { e.stopPropagation(); endDialog(); };
 addEventListener('keydown', e => { if (dlgState && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); dlg.onclick(); } });
-['pointerdown', 'pointerup'].forEach(n => dlg.addEventListener(n, e => e.stopPropagation()));
+[dlg, faceEl.left, faceEl.right].forEach(el => ['pointerdown', 'pointerup'].forEach(n => el.addEventListener(n, e => e.stopPropagation())));
 
 // タワー選択ボタン
 document.querySelectorAll('.tw').forEach(b => {
@@ -235,7 +251,7 @@ async function startEnding() {
 // スタッフロールは飛ばせる（飛ばすと「おしまい」まで進む）
 $('endskip').onclick = e => { e.stopPropagation(); if (ending && ending.credits != null) ending.credits = performance.now() - 1e6; };
 function leaveEnding() {
-  ending = null; game = null; $('endskip').hidden = true; dlg.hidden = true; dlgState = null; dialogOpen = false;
+  ending = null; game = null; $('endskip').hidden = true; dlg.hidden = true; dlgState = null; dialogOpen = false; showFace(null); faceWho = null;
   stageEl.classList.remove('ending', 'cutscene'); setFade(false);
   art.clearEffects(); showOpening();
 }

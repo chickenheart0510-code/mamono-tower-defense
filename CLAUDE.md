@@ -45,6 +45,9 @@
 
 - エンディング: ステージ10で魔王を倒して突入の場面（CHARGE）のあと、暗転→場面1（魔王の城の背景を暗く。せりふはSTORY.stage10.after）→場面2・3（ステージ1の背景を夕焼け色に）→スタッフロール→「おしまい」→タップでタイトルへ。文は js/story.js の ENDING に1か所に集約、背景の暗さ・色・暗転秒・流れる速さは config.js の ENDING_VIEW、描画は art.drawEndingScene / drawCredits、進行は main.js の startEnding。絵は既存の背景の使い回し。?test=1 のステージ選択画面に「エンディングだけ見る」ボタン
 
+- 会話の顔のカットイン: 会話の枠の横に話す人の顔（images/face-*-s.png。FACE_ART、config.js）。味方は左、魔王は右（左右反転で内側向き）。人が変わるとすっと入り、同じ人が続けばそのまま。「魔王（声）」は黒い影。DOM（#face-left/#face-right）で main.js の showFace が出す。軽い版は `python3 tools/make-light-images.py`（要Pillow）で作る
+- タイトルの絵: images/title-bg-s.png（TITLE_ART、config.js）をゆっくりズーム（art.drawTitleScene）。文字は城をよけて右上の空に。読めるまでは従来のプログラム描き（drawTitleSceneFallback）
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告。塔ボタンは地図に重ねない（横長の窓=地図の右に縦並び、縦長・細い窓=地図の下に横並び。どちらも全体を縮めて窓に収める）
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ
