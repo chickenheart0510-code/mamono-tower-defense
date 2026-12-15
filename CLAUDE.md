@@ -48,6 +48,8 @@
 - 会話の顔のカットイン: 会話の枠の横に話す人の顔（images/face-*-s.png。FACE_ART、config.js）。味方は左、魔王は右（左右反転で内側向き）。人が変わるとすっと入り、同じ人が続けばそのまま。「魔王（声）」は黒い影。DOM（#face-left/#face-right）で main.js の showFace が出す。軽い版は `python3 tools/make-light-images.py`（要Pillow）で作る
 - タイトルの絵: images/title-bg-s.png（TITLE_ART、config.js）をゆっくりズーム（art.drawTitleScene）。文字は城をよけて右上の空に。読めるまでは従来のプログラム描き（drawTitleSceneFallback）
 
+- ストーリーの挿絵（config.js の SCENE_ART、images/scene-*-s.png の軽いWebP。`python3 tools/make-light-images.py` で作る）: 会話の後ろに画面いっぱい（#illust。枠のうしろは #shade で暗くする）。切り替えは暗転→明転（CUTSCENE.fade）。1=チュートリアル2で魔王が見えたあと、2=その暗転のあと、3=ステージ4クリア後（story.js の afterScene / afterDarkScene）。1〜3は初めてクリアしたときだけ（main.js の first）。4=突入のあと（新せりふ「みんな、続け！」）・5=エンディング場面2・3の背景は毎回（ENDING.scenes の bg=charge/return、ENDING_VIEW.bgs）。?test=1 のステージ選択に「挿絵の場面だけ見る」ボタン（previewScenes）
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告。塔ボタンは地図に重ねない（横長の窓=地図の右に縦並び、縦長・細い窓=地図の下に横並び。どちらも全体を縮めて窓に収める）
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ

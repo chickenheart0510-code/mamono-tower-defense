@@ -30,7 +30,9 @@ export const STORY = {
     ],
     bossAppears: true,
     after: [['ガルド隊長', 'あれは俺が止める。お前は砦に残れ。持ち場を守れ、それが命令だ']],
+    afterScene: 'departure', // 初めてクリアしたときだけ挿絵（SCENE_ART）。2回目からは会話だけ
     afterDark: [['弓兵', '隊長は戻りませんでした。……この兜を、あなたに、と']],
+    afterDarkScene: 'helmet',
   },
   stage1: { // 砦
     before: [['魔法使い', '新しい隊長、指示を。私たちの持ち場はどこですか']],
@@ -50,6 +52,7 @@ export const STORY = {
   stage4: { // 剣のオーク
     before: [['見張り', '来ました、剣を持ったオークです！']],
     after: [['主人公', '隊長の剣、取り返したぞ']],
+    afterScene: 'sword',
   },
   stage5: { // 夜・空の敵
     before: [['弓兵', '空から来ます！ 空を撃てるのは弓だけです']],
@@ -82,10 +85,12 @@ export const STORY = {
 // scenes: bg=背景（config.js の ENDING.bgs のキー）、lines=会話（[話す人, セリフ]）。場面の間はゆっくり暗くなって明るくなる。
 // 場面1のせりふはステージ10の after と同じもの（ここを直すと両方変わる）。
 export const ENDING = {
+  // bg が挿絵（charge / return）の場面は毎回出す
   scenes: [
+    { bg: 'charge', lines: [['主人公', 'みんな、続け！']] }, // 突入の場面のあと
     { bg: 'castle', lines: STORY.stage10.after }, // 魔王の城（少し暗く）
-    { bg: 'sunset', lines: [['弓兵', '隊長、全員無事です'], ['魔法使い', '……ガルド隊長も、きっと見ていますね']] }, // 夕焼けの砦に帰る
-    { bg: 'sunset', lines: [['主人公', 'ここが、俺たちの持ち場だ']] }, // 砦の前
+    { bg: 'return', lines: [['弓兵', '隊長、全員無事です'], ['魔法使い', '……ガルド隊長も、きっと見ていますね']] }, // 夕焼けの砦に帰る
+    { bg: 'return', lines: [['主人公', 'ここが、俺たちの持ち場だ']] }, // 砦の前
   ],
   // スタッフロール。下から上へ流れる。[大きさ, 文字]（'' は空き）
   credits: [
