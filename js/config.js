@@ -492,3 +492,18 @@ export const ENEMY_MOTION = {
   heavy:  { gait: 0.6, bob: 1.6, squash: 0.07, tilt: 0.045, hop: 0 },  // オーク・魔王・トロル: ゆっくりどっしり
   var: 0.18, lat: 1.0, latMax: 17, spdVar: 0.06,
 };
+
+// 会話の顔のカットイン（art ではなく main.js が DOM で出す）。src は余白を切った軽い版（tools/make-light-images.py）
+// side: 'left'=味方（そのまま）/ 'right'=魔王（顔が内側を向くよう左右反転）。shadow: 声だけの場面（黒い影）
+export const FACE_ART = {
+  '主人公': { src: 'images/face-hero-s.png', side: 'left' },
+  'ガルド隊長': { src: 'images/face-garud-s.png', side: 'left' },
+  '弓兵': { src: 'images/face-archer-s.png', side: 'left' },
+  '魔法使い': { src: 'images/face-mage-s.png', side: 'left' },
+  '氷の術師': { src: 'images/face-ice-s.png', side: 'left' },
+  '見張り': { src: 'images/face-lookout-s.png', side: 'left' },
+  '魔王': { src: 'images/face-demonking-s.png', side: 'right' },
+  '魔王（声）': { src: 'images/face-demonking-s.png', side: 'right', shadow: true },
+};
+// タイトルの絵（16:9）。zoom=ゆっくり近づく倍率の幅、period=行って戻る秒数、origin=近づく中心（画面の割合）
+export const TITLE_ART = { src: 'images/title-bg-s.png', zoom: 0.09, period: 50, origin: [0.45, 0.6] };

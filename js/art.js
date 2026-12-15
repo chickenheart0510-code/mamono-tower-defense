@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, ENDING_VIEW } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, ENDING_VIEW, TITLE_ART } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -1174,7 +1174,18 @@ function drawFortScene(ctx, now) {
     ctx.strokeStyle = '#7a5a30'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx + 8, y - 12, 10, -1.2, 1.2); ctx.stroke(); ctx.strokeStyle = OUT; ctx.lineWidth = 1.5;
   }
 }
+// タイトルの絵（TITLE_ART）。ゆっくり近づいて戻る静かな動き。読めるまでは下のプログラム描きで代用
 export function drawTitleScene(ctx, now) {
+  const im = bgImage(TITLE_ART.src);
+  if (!im) { drawTitleSceneFallback(ctx, now); return; }
+  const z = 1 + TITLE_ART.zoom * (0.5 - 0.5 * Math.cos(now * 2 * Math.PI / TITLE_ART.period)), [ox, oy] = TITLE_ART.origin;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.save(); ctx.translate(WIDTH * ox, HEIGHT * oy); ctx.scale(z, z); ctx.translate(-WIDTH * ox, -HEIGHT * oy);
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, WIDTH, HEIGHT); ctx.restore();
+  const v = ctx.createLinearGradient(0, 0, 0, HEIGHT); v.addColorStop(0, 'rgba(0,0,0,.28)'); v.addColorStop(0.4, 'rgba(0,0,0,0)'); v.addColorStop(0.8, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.3)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+}
+function drawTitleSceneFallback(ctx, now) {
   if (!titleMobs) titleInit();
   const sky = ctx.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#2a1840'); sky.addColorStop(0.55, '#8a3a4a'); sky.addColorStop(1, '#f0884a'); // 夕焼け
   ctx.fillStyle = sky; ctx.fillRect(0, 0, WIDTH, HEIGHT);
