@@ -37,20 +37,30 @@ const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}
 
 // ストーリーの挿絵（画面いっぱい。会話の枠と顔は上に重なる）。出し入れは暗転→明転でゆっくり
 const illustEl = $('illust'), shadeEl = $('shade');
-const showIllust = key => { illustEl.style.backgroundImage = `url(${SCENE_ART[key].src})`; illustEl.hidden = false; shadeEl.hidden = false; };
-const hideIllust = () => { illustEl.hidden = true; shadeEl.hidden = true; };
-let sceneRun = 0; // 挿絵の場面を途中でやめる（別のステージを始めた等）ための札
+const sceneImgs = {}; // 挿絵は読み込みに失敗しても裏で読み直す。読めたらその場で絵に切り替わる
+const sceneImg = key => sceneImgs[key] || (sceneImgs[key] = art.loadImage(SCENE_ART[key].src));
+let illustKey = null;
+const showIllust = key => {
+  const im = sceneImg(key), set = () => { if (illustKey === key) illustEl.style.backgroundImage = `url(${im.src})`; };
+  illustKey = key; illustEl.style.backgroundImage = 'none'; illustEl.hidden = false; shadeEl.hidden = false;
+  if (im.complete && im.naturalWidth) set(); else im.addEventListener('load', set, { once: true });
+};
+const hideIllust = () => { illustKey = null; illustEl.hidden = true; shadeEl.hidden = true; };
+let sceneRun = 0, sceneSkip = false; // sceneRun=場面を途中でやめる（別のステージを始めた等）ための札。 sceneSkip=挿絵の場面で「スキップ」が押された（残りの場面も全部飛ばす）
 const waitMs = sec => new Promise(r => setTimeout(r, sec * 1000));
 // 挿絵つきの場面を順に見せる。steps=[{art, lines}]。暗転→挿絵→明転→会話→暗転…の順。最後は暗転して挿絵を消し、明転してから done
 async function playIllustrated(steps, done) {
   const run = ++sceneRun, alive = () => run === sceneRun, F = CUTSCENE.fade;
   stageEl.classList.add('cutscene');
-  for (const st of steps) new Image().src = SCENE_ART[st.art].src; // 暗転のあいだに読んでおく
+  sceneSkip = false;
+  for (const st of steps) sceneImg(st.art); // 暗転のあいだに読んでおく
   for (const st of steps) {
+    if (sceneSkip) break;
     setFade(true); await waitMs(F + 0.1); if (!alive()) return;
     showIllust(st.art); setFade(false); await waitMs(F); if (!alive()) return;
     await new Promise(r => playDialog(st.lines, r)); if (!alive()) return;
   }
+  sceneSkip = false;
   setFade(true); await waitMs(F + 0.1); if (!alive()) return;
   hideIllust(); stageEl.classList.remove('cutscene'); setFade(false); await waitMs(F); if (!alive()) return;
   done();
@@ -135,7 +145,8 @@ function playDialog(lines, done) {
 // 顔のカットイン。しゃべる人が変わったら横からすっと入る（同じ人が続くときはそのまま）。味方は左、魔王は右
 const faceEl = { left: $('face-left'), right: $('face-right') };
 let faceWho = null;
-for (const k of Object.keys(FACE_ART)) new Image().src = FACE_ART[k].src; // 先に読んでおく（軽い版）
+for (const k of Object.keys(FACE_ART)) art.loadImage(FACE_ART[k].src); // 先に読んでおく（軽い版。失敗したら裏で読み直す）
+for (const side of ['left', 'right']) art.retryElement(faceEl[side].firstChild); // 顔の<img>自体が読めなかったときも読み直す
 function showFace(who) {
   if (who === faceWho) return;
   faceWho = who;
@@ -159,7 +170,7 @@ function endDialog() {
 }
 dlg.onclick = () => { if (!dlgState) return; if (++dlgState.i >= dlgState.lines.length) endDialog(); else showLine(); };
 faceEl.left.onclick = faceEl.right.onclick = () => dlg.onclick();
-$('dlg-skip').onclick = e => { e.stopPropagation(); endDialog(); };
+$('dlg-skip').onclick = e => { e.stopPropagation(); if (stageEl.classList.contains('cutscene') && !illustEl.hidden) sceneSkip = true; endDialog(); };
 addEventListener('keydown', e => { if (dlgState && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); dlg.onclick(); } });
 [dlg, faceEl.left, faceEl.right].forEach(el => ['pointerdown', 'pointerup'].forEach(n => el.addEventListener(n, e => e.stopPropagation())));
 
@@ -350,13 +361,12 @@ function frame(nowMs) {
     if (game.state !== 'playing' && !rewarded) {
       rewarded = true;
       if (game.state === 'won') {
-        const first = (save.cleared || 0) <= stageIndex; // 初めてのクリアか（挿絵は初回だけ）
         save.cleared = Math.max(save.cleared || 0, stageIndex + 1);
         persist();
         const id = campaignId(stageIndex);
         stageIndex = Math.min(stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
         const sd = STORY[id] || {};
-        const picture = first && sd.afterScene; // 初回クリアのときだけ、会話の後ろに挿絵を出す
+        const picture = sd.afterScene; // クリアのたびに毎回、会話の後ろに挿絵を出す（スキップで飛ばせる）
         const after = () => picture
           ? playIllustrated([{ art: sd.afterScene, lines: storyFor(id, 'after') }, ...(sd.afterDark ? [{ art: sd.afterDarkScene, lines: sd.afterDark }] : [])], showMenu)
           : playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showMenu); // クリア後の会話（→暗転→会話）→結果画面
