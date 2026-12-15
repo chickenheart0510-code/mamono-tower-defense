@@ -1,5 +1,5 @@
 // 入力・ゲームループ・UI・セーブ
-import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, FACE_ART, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, SCENE_ART, FACE_ART, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, ENDING, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
@@ -35,6 +35,35 @@ let cut = null; // クリア後の魔王登場シーン {t, done}。ゲーム画
 const stageEl = $('stage'), fadeEl = $('fade');
 const setFade = on => { fadeEl.style.transition = on ? `opacity ${CUTSCENE.fade}s` : 'none'; fadeEl.style.opacity = on ? '1' : '0'; };
 
+// ストーリーの挿絵（画面いっぱい。会話の枠と顔は上に重なる）。出し入れは暗転→明転でゆっくり
+const illustEl = $('illust'), shadeEl = $('shade');
+const showIllust = key => { illustEl.style.backgroundImage = `url(${SCENE_ART[key].src})`; illustEl.hidden = false; shadeEl.hidden = false; };
+const hideIllust = () => { illustEl.hidden = true; shadeEl.hidden = true; };
+let sceneRun = 0; // 挿絵の場面を途中でやめる（別のステージを始めた等）ための札
+const waitMs = sec => new Promise(r => setTimeout(r, sec * 1000));
+// 挿絵つきの場面を順に見せる。steps=[{art, lines}]。暗転→挿絵→明転→会話→暗転…の順。最後は暗転して挿絵を消し、明転してから done
+async function playIllustrated(steps, done) {
+  const run = ++sceneRun, alive = () => run === sceneRun, F = CUTSCENE.fade;
+  stageEl.classList.add('cutscene');
+  for (const st of steps) new Image().src = SCENE_ART[st.art].src; // 暗転のあいだに読んでおく
+  for (const st of steps) {
+    setFade(true); await waitMs(F + 0.1); if (!alive()) return;
+    showIllust(st.art); setFade(false); await waitMs(F); if (!alive()) return;
+    await new Promise(r => playDialog(st.lines, r)); if (!alive()) return;
+  }
+  setFade(true); await waitMs(F + 0.1); if (!alive()) return;
+  hideIllust(); stageEl.classList.remove('cutscene'); setFade(false); await waitMs(F); if (!alive()) return;
+  done();
+}
+// 確認モード用: 挿絵の5場面だけを順番に見る
+function previewScenes() {
+  const T = STORY.tutorial2;
+  const steps = [{ art: 'departure', lines: T.after }, { art: 'helmet', lines: T.afterDark }, { art: 'sword', lines: STORY.stage4.after },
+    ...ENDING.scenes.filter(sc => ENDING_VIEW.bgs[sc.bg].art).map(sc => ({ art: sc.bg, lines: sc.lines }))];
+  $('overlay').style.display = 'none'; $('overlay').innerHTML = '';
+  playIllustrated(steps, showMenu);
+}
+
 let starting = 0;
 async function start() {
   stageIndex = Math.min(stageIndex, unlocked() - 1);
@@ -47,7 +76,7 @@ async function start() {
   $('airwarn').hidden = true;
   game = next;
   art.clearEffects(); sound.reset(); sound.unlock();
-  cut = null; setFade(false);
+  cut = null; setFade(false); hideIllust(); sceneRun++;
   paused = false; rewarded = false; selPad = -1; $('tpanel').hidden = true;
   $('overlay').style.display = 'none';
   stageEl.classList.remove('title-mode', 'cutscene'); // 遊び始めたらHUD・ボタンを必ず出す（これを忘れると新規開始だけ消えていた）
@@ -85,8 +114,9 @@ function showMenu() {
   const diffs = isTutorial(stageIndex)
     ? '<div>チュートリアルは難しさなし。だれでもクリアできるよ</div><div class="diffs"><button data-go="1">はじめる</button></div>'
     : `<div>むずかしさをえらぶとスタート！</div><div class="diffs">${DIFFICULTY_ORDER.map(k => `<button data-diff="${k}" class="${k === difficulty ? 'sel' : ''}">${DIFFICULTY[k].name}<br><small>${DIFFICULTY[k].desc}</small></button>`).join('')}</div>`;
-  const endBtn = TEST_MODE ? '<div><button data-ending="1">エンディングだけ見る（確認用）</button></div>' : '';
+  const endBtn = TEST_MODE ? '<div><button data-ending="1">エンディングだけ見る（確認用）</button> <button data-scenes="1">挿絵の場面だけ見る（確認用）</button></div>' : '';
   ov.innerHTML = `${result}<div class="stages">${stages}</div>${endBtn}${diffs}`;
+  ov.querySelectorAll('[data-scenes]').forEach(b => b.onclick = () => previewScenes());
   ov.querySelectorAll('[data-ending]').forEach(b => b.onclick = () => startEnding());
   ov.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start());
   // 難しさボタンを押したらそのままゲーム開始（スマホでも1タップで始まる）
@@ -241,17 +271,17 @@ async function startEnding() {
   const F = ENDING_VIEW.fade;
   setFade(true); await wait(F + 0.2); if (!alive()) return; // ゆっくり暗くなる
   for (const sc of ENDING.scenes) {
-    ending.scene = sc.bg; setFade(false); await wait(F); if (!alive()) return; // 場面を出してゆっくり明るくなる
+    ending.scene = sc.bg; shadeEl.hidden = !ENDING_VIEW.bgs[sc.bg].art; setFade(false); await wait(F); if (!alive()) return; // 場面を出してゆっくり明るくなる（挿絵は枠のうしろを暗く）
     await new Promise(r => playDialog(sc.lines, r)); if (!alive()) return;
     setFade(true); await wait(F + 0.2); if (!alive()) return;
   }
-  ending.scene = null; ending.credits = performance.now(); setFade(false); await wait(F); if (!alive()) return;
+  ending.scene = null; shadeEl.hidden = true; ending.credits = performance.now(); setFade(false); await wait(F); if (!alive()) return;
   $('endskip').hidden = false;
 }
 // スタッフロールは飛ばせる（飛ばすと「おしまい」まで進む）
 $('endskip').onclick = e => { e.stopPropagation(); if (ending && ending.credits != null) ending.credits = performance.now() - 1e6; };
 function leaveEnding() {
-  ending = null; game = null; $('endskip').hidden = true; dlg.hidden = true; dlgState = null; dialogOpen = false; showFace(null); faceWho = null;
+  ending = null; game = null; shadeEl.hidden = true; $('endskip').hidden = true; dlg.hidden = true; dlgState = null; dialogOpen = false; showFace(null); faceWho = null;
   stageEl.classList.remove('ending', 'cutscene'); setFade(false);
   art.clearEffects(); showOpening();
 }
@@ -320,12 +350,16 @@ function frame(nowMs) {
     if (game.state !== 'playing' && !rewarded) {
       rewarded = true;
       if (game.state === 'won') {
+        const first = (save.cleared || 0) <= stageIndex; // 初めてのクリアか（挿絵は初回だけ）
         save.cleared = Math.max(save.cleared || 0, stageIndex + 1);
         persist();
         const id = campaignId(stageIndex);
         stageIndex = Math.min(stageIndex + 1, unlocked() - 1); // クリアしたら次のステージを選んでおく
         const sd = STORY[id] || {};
-        const after = () => playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showMenu); // クリア後の会話（→暗転→会話）→結果画面
+        const picture = first && sd.afterScene; // 初回クリアのときだけ、会話の後ろに挿絵を出す
+        const after = () => picture
+          ? playIllustrated([{ art: sd.afterScene, lines: storyFor(id, 'after') }, ...(sd.afterDark ? [{ art: sd.afterDarkScene, lines: sd.afterDark }] : [])], showMenu)
+          : playDialog(storyFor(id, 'after'), sd.afterDark ? darkScene : showMenu); // クリア後の会話（→暗転→会話）→結果画面
         const darkScene = () => { setFade(true); setTimeout(() => playDialog(sd.afterDark, () => { setFade(false); showMenu(); }), CUTSCENE.fade * 1000 + 300); };
         if (sd.bossAppears) setTimeout(() => { cut = { kind: 'boss', t: 0, t0: performance.now() }; }, 800); // 魔王が道の奥に姿を見せてから会話
         else if (sd.charge) setTimeout(() => { cut = { kind: 'charge', t: 0, t0: performance.now() }; stageEl.classList.add('cutscene'); }, 800); // 兵隊が城へ突入してから会話（会話中も最後の絵を出しておく）

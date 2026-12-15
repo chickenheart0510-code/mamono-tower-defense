@@ -10,3 +10,8 @@ for f in sorted(glob.glob('images/face-*.png')):
     out = f[:-4] + '-s.png'; im.save(out, 'WEBP', quality=85, method=6); print(out, im.size, os.path.getsize(out))
 im = Image.open('images/title-bg.png').convert('RGB').resize((1152, 648), Image.LANCZOS)
 im.save('images/title-bg-s.png', 'WEBP', quality=82, method=6); print('title', os.path.getsize('images/title-bg-s.png'))
+# 挿絵 scene-*.png（1344x756）→ scene-*-s.png（1152x648のWebP、拡張子は.pngのまま）
+for f in sorted(glob.glob('images/scene-*.png')):
+    if f.endswith('-s.png'): continue
+    im = Image.open(f).convert('RGB').resize((1152, 648), Image.LANCZOS)
+    out = f[:-4] + '-s.png'; im.save(out, 'WEBP', quality=80, method=6); print(out, im.size, os.path.getsize(out))

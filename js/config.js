@@ -9,6 +9,11 @@ export const PATH = [
 ];
 export const PATH_WIDTH = 44;
 // ステージ1の背景の絵（images/stage1-bg.png, 1344x756 を 960x540 に縮めて使う）
+// ストーリーの挿絵（軽い版 scene-*-s.png。tools/make-light-images.py で作る）。会話の後ろに画面いっぱいに出す。切り替えは CUTSCENE.fade 秒で暗転→明転
+export const SCENE_ART = {
+  departure: { src: 'images/scene-1-departure-s.png' }, helmet: { src: 'images/scene-2-helmet-s.png' }, sword: { src: 'images/scene-3-sword-s.png' },
+  charge: { src: 'images/scene-4-charge-s.png' }, return: { src: 'images/scene-5-return-s.png' },
+};
 export const STAGE1_BG = 'images/stage1-bg.png';
 // ステージ2〜6・8〜10の背景の絵（1344x756 の絵を 960x540 に縮めて使う）
 const bgOf = n => `images/stage${n}-bg.png`;
@@ -434,7 +439,8 @@ export const COURSE_INFO = {
 // ステージ10で魔王を倒したあとの「兵隊たちが城へ突入する」場面。time=全体の秒数（数秒）、soldiers=兵隊の数
 // エンディング（文は story.js の ENDING）。bgs=使い回す背景（dim=暗さ、tint=夕焼けの色の重ね）、fade=暗転・明転それぞれの秒、speed=スタッフロールの速さ(px/秒)、gap=行の間隔
 export const ENDING_VIEW = {
-  bgs: { castle: { src: 'images/stage10-bg.png', dim: 0.4 }, sunset: { src: STAGE1_BG, tint: 'rgba(255,95,20,0.55)', dim: 0.18 } },
+  bgs: { castle: { src: 'images/stage10-bg.png', dim: 0.4 }, sunset: { src: STAGE1_BG, tint: 'rgba(255,95,20,0.55)', dim: 0.18 },
+    charge: { src: SCENE_ART.charge.src, art: true }, return: { src: SCENE_ART.return.src, art: true } }, // art=挿絵（会話の枠のうしろを暗くする）
   fade: 1.6, speed: 38, gap: 34, finHold: 1.5,
 };
 export const CHARGE = { time: 5, soldiers: 22 };
