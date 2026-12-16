@@ -21,6 +21,14 @@ export function unlock() {
 for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, unlock, { passive: true });
 
 export const isMuted = () => muted;
+// BGM用: 音が出せる状態(ユーザー操作のあと)のときだけ、AudioContext と出力先(master)を渡す
+export const audio = () => (ac && master && ac.state === 'running' ? { ac, out: master } : null);
+// 画面が隠れたら止めて、戻ったら再開（バックグラウンドで電池を使わない）
+document.addEventListener('visibilitychange', () => {
+  if (!ac) return;
+  if (document.hidden) ac.suspend().catch(() => {});
+  else ac.resume().catch(() => {});
+});
 export function setMuted(m) {
   muted = m;
   try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) { /* ignore */ }
@@ -45,9 +53,9 @@ function tone(f0, f1, dur, { type = 'sine', vol = 0.3, delay = 0 } = {}) {
 }
 
 // ノイズ（爆発の「ドン」用）。フィルタを閉じていく
-function noise(dur, { vol = 0.4, f0 = 2000, f1 = 200 } = {}) {
+function noise(dur, { vol = 0.4, f0 = 2000, f1 = 200, delay = 0 } = {}) {
   if (!ac || muted || ac.state !== 'running' || voices >= SOUND.maxVoices) return;
-  const t = ac.currentTime;
+  const t = ac.currentTime + delay;
   const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
@@ -104,13 +112,20 @@ export function onEvent(ev) {
       if (ev.kind === 'meteor') { noise(0.9, { vol: 0.7, f0: 3500, f1: 60 }); tone(80, 28, 0.9, { type: 'sawtooth', vol: 0.5 }); }
       else { noise(0.35, { vol: 0.6, f0: 6000, f1: 200 }); tone(1400, 120, 0.25, { type: 'sawtooth', vol: 0.25 }); tone(110, 40, 0.3, { type: 'sine', vol: 0.4 }); }
       break;
-    case 'ultimate':
-      noise(1.0, { vol: 0.7, f0: 4000, f1: 60 });
-      tone(90, 30, 1.0, { type: 'sawtooth', vol: 0.5 });
-      tone(300, 1200, 0.5, { type: 'triangle', vol: 0.25 });
+    case 'ultimate': // 白い閃光の「キーン」→ 光が落ちて「ドォン」→ 衝撃波が広がる低い響き（演出だけ。強さは変わらない）
+      tone(180, 2400, 0.22, { type: 'sawtooth', vol: 0.2 });
+      tone(900, 3600, 0.22, { type: 'sine', vol: 0.16 });
+      noise(1.4, { vol: 0.75, f0: 5000, f1: 50, delay: 0.2 });
+      tone(110, 24, 1.3, { type: 'sine', vol: 0.65, delay: 0.2 });
+      tone(70, 28, 1.1, { type: 'sawtooth', vol: 0.3, delay: 0.22 });
+      [523, 784, 1047, 1568].forEach((f, i) => tone(f, f, 0.7, { type: 'triangle', vol: 0.12, delay: 0.3 + i * 0.05 }));
       break;
-    case 'gaugeFull':
-      [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, { type: 'triangle', vol: 0.2, delay: i * 0.08 }));
+    case 'ultDone': // 「○体撃破！」の決めの音（0体なら鳴らさない）
+      if (ev.count > 0) { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.5, { type: 'triangle', vol: 0.17, delay: 0.55 + i * 0.07 })); tone(130, 65, 0.4, { type: 'sine', vol: 0.4, delay: 0.55 }); }
+      break;
+    case 'gaugeFull': // 満タンのお知らせ: 上がるきらきら＋響き
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.35, { type: 'triangle', vol: 0.2, delay: i * 0.07 }));
+      tone(1047, 1047, 0.9, { type: 'sine', vol: 0.12, delay: 0.4 });
       break;
     case 'leak': tone(220, 80, 0.35, { type: 'sawtooth', vol: 0.3 }); break;
     case 'towerWarn': [880, 880].forEach((f, i) => tone(f, f, 0.1, { type: 'square', vol: 0.12, delay: i * 0.15 })); break;

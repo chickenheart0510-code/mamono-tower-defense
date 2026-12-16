@@ -51,6 +51,9 @@
 
 - ストーリーの挿絵（config.js の SCENE_ART、images/scene-*-s.png の軽いWebP。`python3 tools/make-light-images.py` で作る）: 会話の後ろに画面いっぱい（#illust。枠のうしろは #shade で暗くする）。切り替えは暗転→明転（CUTSCENE.fade）。1=チュートリアル2で魔王が見えたあと、2=その暗転のあと、3=ステージ4クリア後（story.js の afterScene / afterDarkScene）。1〜3はクリアのたびに毎回（スキップを押すと残りの挿絵の場面ごと飛ばす）。4=突入のあと（新せりふ「みんな、続け！」）・5=エンディング場面2・3の背景は毎回（ENDING.scenes の bg=charge/return、ENDING_VIEW.bgs）。?test=1 のステージ選択に「挿絵の場面だけ見る」ボタン（previewScenes）
 
+- BGM（js/bgm.js・js/music.js。曲の中身は config.js の BGM_TRACKS、音量などは BGM）: 効果音と同じく Web Audio でその場で合成（音声ファイルなし）。4曲=タイトル/ステージ/最後の波(ステージ10は魔王戦)=緊張/エンディング。場面の判定は main.js の sceneMusic。曲が変わるときは前の曲をゆっくり小さくしながら次をゆっくり大きく（BGM.fadeOut/fadeIn）。音は効果音の master を通るのでミュートボタンで一緒に消える（設定は既存の localStorage）。スマホは最初のタップで鳴り始める（sound.unlock）。軽さ=音符を少し先まで予約するだけ・ミュート中と画面が隠れている間は鳴らさない。曲データの書き方は config.js の BGM_TRACKS のコメント
+- 必殺魔法の演出（強さ=ULTIMATE は変えず見た目と音だけ。数値は config.js の ULT_FX）: 発動で画面が真っ白→0.5秒スロー（main.js の slowLeft）→空から光の柱→衝撃波→敵がいつもの約1.9倍の距離で吹き飛ぶ（kill イベントの ult=true）→「○体撃破！」（game.js の ultDone イベント）。満タンでボタンが光って「満タン！」の札と音（gaugeFull）。描画は art.js の drawUltFx
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告。塔ボタンは地図に重ねない（横長の窓=地図の右に縦並び、縦長・細い窓=地図の下に横並び。どちらも全体を縮めて窓に収める）
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ
@@ -58,6 +61,7 @@
 - `js/story.js` : 会話文（ここだけ書き換えればよい）
 - `js/tutorial.js` : チュートリアルの案内（光らせる場所と短い説明の判定）
 - `js/campaign.js` : 遊ぶ順番・セーブ移行
+- `js/bgm.js` / `js/music.js` : BGM（music.js は曲データを読むだけでNodeでテストできる）
 - `js/art.js` : **絵の差し替え口**。描画はすべてここ。画像に替えるときはこのファイルだけ変更
 - `courses.html` / `js/courses.js` : 作る人用のコース一覧ページ
 - `js/main.js` : 入力、ループ、UI、セーブ

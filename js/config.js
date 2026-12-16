@@ -128,6 +128,15 @@ export const KNOCK_RESIST = { per: 0.25, recover: 0.5 };
 export const ULTIMATE = {
   max: 100, passivePerSec: 0.3, damage: 120, bossDamage: 300, knock: 140,
 };
+// 必殺魔法の見た目だけの数値（強さ=ULTIMATE は変えない）。
+// slowTime=スローの長さ(実時間の秒)、slowScale=その間の時間の進む速さ、flashDecay=白い閃光が消える速さ(毎秒)、
+// pillars=空から落ちる光の柱の数、pillarFall=柱が落ちきるまで(演出の秒)、pillarLife=柱が消えるまで、waveLife/waveR=衝撃波が広がる時間と大きさ、
+// flyDist/flyUp=吹き飛びの距離・高さの倍率（いつもより大きく）、bannerDelay/bannerLife/bannerSize=「○体撃破！」を出すまで・出ている長さ・文字の大きさ
+export const ULT_FX = {
+  slowTime: 0.5, slowScale: 0.3, flashDecay: 2.2,
+  pillars: 7, pillarFall: 0.12, pillarLife: 0.9, pillarWidth: 84, waveLife: 0.85, waveR: 980,
+  flyDist: 1.9, flyUp: 1.45, bannerDelay: 0.55, bannerLife: 2.1, bannerSize: 84,
+};
 
 // 天罰タップ: 何もない地面をタップで雷、長押しして離すと隕石。魔力を使う（時間と撃破で回復）
 // delay=着弾までの遅れ（先読みが要る）、radius=爆発の広さ、knock=吹き飛ばし距離(道に沿って)
@@ -515,3 +524,72 @@ export const FACE_ART = {
 };
 // タイトルの絵（16:9）。zoom=ゆっくり近づく倍率の幅、period=行って戻る秒数、origin=近づく中心（画面の割合）
 export const TITLE_ART = { src: 'images/title-bg-s.png', zoom: 0.09, period: 50, origin: [0.45, 0.6] };
+
+// ---- BGM（プログラムで作る曲。音声ファイルは使わない）----
+// volume=効果音(master)に対するBGMの音量（ひかえめ）、fadeOut/fadeIn=曲が変わるときにゆっくり小さく/大きくする秒、overlap=前の曲が小さくなり始めてから次の曲を入れ始めるまで
+// ahead=何秒先まで音符を予約するか、tick=予約の見回り間隔(ms)、maxHits=1回の予約で鳴らす音の上限（スマホ対策）
+export const BGM = { volume: 0.34, fadeOut: 1.8, fadeIn: 1.6, overlap: 0.7, ahead: 0.4, tick: 100 };
+// 曲のかき方（js/music.js が読む）。
+//  bpm / spb(1拍を何ステップに分けるか) / 1小節=4拍。root=基準のMIDI番号。
+//  parts: 声ごとに { w:波形, v:音量, sh:音の高さのずらし(半音), a:立ち上がり秒, g:音の長さに対する鳴る割合, ring:鳴り続ける秒(ハープ/オルゴール風), lp:ローパス(Hz), notes:文字列 }
+//  notes は空白区切り。数字=rootからの半音、"0+3+7"=和音、"."=休み、"-"=前の音をのばす。drums は k=バス s=スネア h=ハット K=k+h S=s+h
+const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const bars = a => a.join(' ');
+// 低音の1小節ぶん: root r から、パターンを作る
+const A_ = (r, p) => p.replace(/R/g, r).replace(/F/g, r + 7).replace(/O/g, r + 12);
+const arp = (c, idx) => idx.map(i => c[i % 3] + 12 * Math.floor(i / 3)).join(' ');
+export const BGM_TRACKS = {
+  // タイトル: ゆったり勇ましい（ニ調ドリア、行進のようなリズム）
+  title: (() => {
+    const roots = [0, -4, -9, -2, 0, -4, -2, -5];
+    const chords = ['0+3+7', '-4+0+3', '3+7+10', '-2+2+5', '0+3+7', '-4+0+3', '-2+2+5', '-5+-2+2'];
+    return { bpm: 84, spb: 2, root: 50, vol: 1, parts: [
+      { w: 'triangle', v: 0.55, sh: -12, g: 0.9, notes: bars(roots.map(r => A_(r, 'R - . . R - F -'))) },
+      { w: 'sine', v: 0.2, sh: 0, a: 0.25, g: 1, notes: bars(chords.map(c => `${c} - - - - - - -`)) },
+      { w: 'sawtooth', v: 0.16, sh: 12, a: 0.03, g: 0.92, lp: 2300, notes: bars([
+        '7 - - - 10 - 12 -', '15 - - - 12 - 10 -', '12 - 15 - 19 - 17 -', '17 - - - 14 - 10 -',
+        '12 - 14 - 15 - 19 -', '20 - - - 19 - 15 -', '22 - 21 - 19 - 17 -', '19 - 17 - 14 - 12 -']) },
+    ], drums: bars(rep(8, i => i === 7 ? 'K . h . S . S S' : 'K . . h S . . h')), drumVol: 0.8 };
+  })(),
+  // ステージ: テンポのいい戦いの曲（イ短調、16分の刻み）
+  battle: (() => {
+    const roots = [0, -4, -7, -5, 0, -2, -4, -5];
+    const chords = [[0, 3, 7], [-4, 0, 3], [-7, -4, 0], [-5, -1, 2], [0, 3, 7], [-2, 2, 5], [-4, 0, 3], [-5, -1, 2]];
+    return { bpm: 148, spb: 4, root: 57, vol: 1, parts: [
+      { w: 'sawtooth', v: 0.34, sh: -12, g: 0.55, lp: 700, notes: bars(roots.map(r => A_(r, 'R . R . O . R . R . R . O . F .'))) },
+      { w: 'triangle', v: 0.1, sh: 0, g: 0.5, notes: bars(chords.map(c => arp(c, [0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 1, 0, 1, 2, 3]))) },
+      { w: 'square', v: 0.09, sh: 12, a: 0.01, g: 0.7, lp: 3000, notes: bars([
+        '12 . 12 . 15 . 14 12 . . 7 . 10 . 12 .', '15 . 15 . 17 . 15 12 . . 8 . 12 . 15 .',
+        '12 . 8 . 12 . 17 . 15 . 12 . 8 . 5 .', '14 . 14 . 11 . 14 . 19 . . . 17 . 14 .',
+        '12 . 15 . 19 . 15 12 . 19 . 22 . 19 . .', '17 . 14 . 10 . 14 . 17 . 22 . 17 . 14 .',
+        '15 . 12 . 8 . 12 . 15 . 20 . 15 . 12 .', '14 . 11 . 14 . 19 . 23 . 19 . 17 . 14 .']) },
+    ], drums: bars(rep(8, i => i === 3 || i === 7 ? 'K . h . S . h . K . S . S s S S' : 'K . h . S . h . K . h k S . h .')), drumVol: 1 };
+  })(),
+  // 最後の波・魔王戦: 緊張感（ミ、半音のぶつかり、速いギャロップ）
+  tense: (() => {
+    const roots = [0, 0, -4, -5, 0, 0, 1, -5];
+    const chords = ['0+7+15', '0+7+15', '-4+3+7', '-5+2+5', '0+7+15', '0+7+15', '1+8+12', '-5+2+5'];
+    return { bpm: 136, spb: 4, root: 52, vol: 1, parts: [
+      { w: 'sawtooth', v: 0.34, sh: -12, g: 0.5, lp: 520, notes: bars(roots.map(r => A_(r, 'R R . R R . R . R R . R R . R .'))) },
+      { w: 'sawtooth', v: 0.1, sh: 0, a: 0.5, g: 1, lp: 900, notes: bars(chords.map(c => `${c} - - - - - - - - - - - - - - -`)) },
+      { w: 'square', v: 0.085, sh: 12, a: 0.01, g: 0.5, lp: 2400, notes: bars([
+        '7 . . . 8 . 7 . . . 3 . . . . .', '7 . . . 8 . 7 . 10 . 8 . 7 . . .', '8 . . . 7 . 3 . . . 7 . 8 . . .', '7 . . . 6 . 5 . . . 2 . . . . .',
+        '19 . . . 20 . 19 . . . 15 . . . . .', '19 . . . 20 . 19 . 22 . 20 . 19 . . .', '20 . . . 19 . 15 . . . 13 . 15 . 17 .', '19 . 18 . 17 . 14 . . . 14 . . . . .']) },
+    ], drums: bars(rep(8, i => i === 7 ? 'K . k . S . S . K . S S S S S S' : 'K . k . S . . k K . k . S . S S')), drumVol: 1 };
+  })(),
+  // エンディング: やさしく少しさみしい（イ短調、オルゴールとハープ、ゆっくり）
+  ending: (() => {
+    const roots = [0, -4, -9, -5, 0, -7, -4, -5];
+    const chords = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-5, -2, 2], [0, 3, 7], [-7, -4, 0], [-4, 0, 3], [-5, -1, 2]];
+    const ar = c => [c[0], c[1], c[2], c[0] + 12, c[2], c[1], c[0] + 12, c[2]].join(' ');
+    return { bpm: 62, spb: 2, root: 57, vol: 1, parts: [
+      { w: 'sine', v: 0.5, sh: -12, a: 0.08, g: 1, notes: bars(roots.map(r => `${r} - - - - - - -`)) },
+      { w: 'sine', v: 0.16, sh: 0, ring: 1.1, notes: bars(chords.map(ar)) },
+      { w: 'triangle', v: 0.1, sh: 12, a: 0.03, ring: 1.6, notes: bars([
+        '7 - - - 3 - 7 -', '8 - - - 7 - 3 -', '10 - 7 - 3 - 7 -', '7 - 5 - 2 - - -',
+        '7 - - - 12 - 10 -', '12 - 8 - 7 - 5 -', '8 - - - 7 - 3 -', '11 - - - 7 - - -']) },
+    ], drums: null, drumVol: 0 };
+  })(),
+};
+// 場面→曲。ステージ中は通常の戦いの曲、最後の波(ステージ10は魔王戦)は緊張の曲
+export const BGM_SCENES = { title: 'title', battle: 'battle', last: 'tense', ending: 'ending' };

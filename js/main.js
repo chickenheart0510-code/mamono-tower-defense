@@ -1,10 +1,11 @@
 // 入力・ゲームループ・UI・セーブ
-import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ENDING_VIEW, SCENE_ART, FACE_ART, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
+import { TOWER_ART, WIDTH, HEIGHT, TOWERS, TOWER_UPGRADE, STRIKE, WAVES, CUTSCENE, CHARGE, ULT_FX, BGM_SCENES, ENDING_VIEW, SCENE_ART, FACE_ART, GATE, CAMPAIGN, CAMPAIGN_NAMES, DIFFICULTY, DIFFICULTY_ORDER } from './config.js';
 import { newCampaignGame, isTutorial, campaignId, migrateSave } from './campaign.js';
 import { STORY, ENDING, storyFor, SPEAKERS } from './story.js';
 import { tutorialHint } from './tutorial.js';
 import * as art from './art.js';
 import * as sound from './sound.js';
+import * as bgm from './bgm.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
@@ -311,9 +312,18 @@ function drawCutBoss() {
   if (cut.t >= C.walkTime + C.hold) { cut = null; afterCut(); }
 }
 
-let last = performance.now();
+// 場面ごとの曲: タイトル/メニュー=title、ステージ中=battle、最後のウェーブ(ステージ10は魔王戦)=last、エンディング=ending
+function sceneMusic() {
+  if (ending) return BGM_SCENES.ending;
+  if (!game || game.state !== 'playing') return BGM_SCENES.title;
+  return game.waveStarted && game.wave + 1 >= game.waveCount ? BGM_SCENES.last : BGM_SCENES.battle;
+}
+
+let last = performance.now(), slowLeft = 0; // slowLeft=必殺魔法のスローモーションの残り(実時間の秒)
 function frame(nowMs) {
-  const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  let dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  bgm.play(sceneMusic());
+  if (slowLeft > 0) { slowLeft -= dt; dt *= ULT_FX.slowScale; } // 発動の瞬間だけ時間をゆっくりに（ゲームも演出も同じ速さで遅くなる）
   if (ending) {
     if (ending.credits != null) ending.over = art.drawCredits(ctx, ENDING.credits, (nowMs - ending.credits) / 1000, ENDING.fin);
     else art.drawEndingScene(ctx, ending.scene);
@@ -325,7 +335,7 @@ function frame(nowMs) {
     if (!paused && !dialogOpen && !portrait() && game.state === 'playing') {
       for (let i = 0; i < speed; i++) game.update(dt);
     }
-    for (const ev of game.events) { art.onEvent(ev); sound.onEvent(ev); if (ev.type === 'waveStart' && ev.air) showAirWarn(); }
+    for (const ev of game.events) { if (ev.type === 'ultimate') slowLeft = ULT_FX.slowTime; art.onEvent(ev); sound.onEvent(ev); if (ev.type === 'waveStart' && ev.air) showAirWarn(); }
     game.events.length = 0;
     art.updateEffects(dt); sound.tick(dt);
     updatePanel();

@@ -1,7 +1,7 @@
 // 絵の差し替え口。見た目の描画はすべてこのファイルに集約。
 // 画像に替えるときは、各 draw* 関数の中身を ctx.drawImage(...) に置き換えるだけでよい。
 // ロジック(game.js)・数値(config.js)には触らなくてよい。
-import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, IMAGE_RETRY, ENDING_VIEW, TITLE_ART } from './config.js';
+import { WIDTH, HEIGHT, PATH_WIDTH, TOWERS, TOWER_UPGRADE, ENEMIES, TOWER_HP, REPAIR, SWING_HIT, BODY_MAX, ULT_FX, AIR_ALT, THEMES, CHARGE, TOWER_ART, RUBBLE_ART, BASE_CUT, ENEMY_ART, ENEMY_MOTION, GATE, PRELOAD_TIMEOUT, IMAGE_RETRY, ENDING_VIEW, TITLE_ART } from './config.js';
 import { makePath } from './game.js';
 
 const particles = [];
@@ -35,6 +35,7 @@ let artTime = 0; // 演出用の時計（塔の弓を引く/光るなどの経�
 const shotAt = new Map(); // 塔ごとの最後に撃った時刻
 let flash = 0;
 let shake = 0;
+let ultFlash = 0; // 必殺魔法の発動で画面が真っ白になる強さ（1→0）
 let combo = 0, comboTime = 0; // まとめて倒したときのコンボ表示
 const COMBO_WINDOW = 0.8, COMBO_MIN = 3;
 
@@ -761,8 +762,9 @@ const GRAV = 1500;
 const SQ = 0.07, B1 = 0.2, B2 = 0.13, ROLL = 0.28, LIE = 0.3, FADE = 0.25; // 各段階の秒数
 function spawnBody(ev, def) {
   let n = 0; for (const p of particles) if (p.body) n++;
+  const ult = !!ev.ult; // 必殺魔法で倒れた敵は、いつもより大きく吹き飛ぶ（数は同じ上限）
   if (n >= BODY_MAX) return; // 同時に飛ぶ数に上限
-  const f = def.fly, heavy = f.dist < 60;
+  const f = ult ? { ...def.fly, dist: def.fly.dist * ULT_FX.flyDist, up: def.fly.up * ULT_FX.flyUp } : def.fly, heavy = def.fly.dist < 60;
   const T = heavy ? 0.4 : Math.max(0.35, 2 * f.up / GRAV);
   const dir = ev.bx > 0 ? 1 : -1;
   const total = heavy ? SQ + T + 0.3 + 0.12 + 0.55 : SQ + T + B1 + B2 + ROLL + LIE;
@@ -902,7 +904,21 @@ export function onEvent(ev) {
       if (ev.count > 0) particles.push({ text: `${ev.count}体!`, x: ev.x, y: ev.y - R - 6, vx: 0, vy: -55, life: 0.9, max: 0.9, size: Math.min(46, 20 + ev.count * 2), color: meteor ? '#ffb347' : '#bff' });
       break;
     }
-    case 'ultimate': flash = 0.7; shake = 0.8; break;
+    case 'ultimate': { // 画面が白く光る → 空から光の柱が何本も落ちる → 衝撃波が画面いっぱいに広がる
+      const U = ULT_FX;
+      ultFlash = 1; flash = 0.7; shake = 1;
+      for (let i = 0; i < U.pillars; i++) {
+        const x = WIDTH * (i + 0.5) / U.pillars + (Math.random() - 0.5) * 60, d = Math.random() * 0.03;
+        particles.push({ fx: 'pillar', x, y: HEIGHT * (0.5 + Math.random() * 0.4), w: U.pillarWidth * (0.7 + Math.random() * 0.6), delay: d, life: d + U.pillarLife, max: d + U.pillarLife });
+      }
+      particles.push({ fx: 'wave', x: WIDTH / 2, y: HEIGHT * 0.55, delay: U.pillarFall, color: '#fff', life: U.pillarFall + U.waveLife, max: U.pillarFall + U.waveLife });
+      particles.push({ fx: 'wave', x: WIDTH / 2, y: HEIGHT * 0.55, delay: U.pillarFall + 0.1, color: '#ffd84a', life: U.pillarFall + 0.1 + U.waveLife, max: U.pillarFall + 0.1 + U.waveLife });
+      burst(WIDTH / 2, HEIGHT * 0.55, '#fff', 30, 900, 0.8, 5);
+      break;
+    }
+    case 'ultDone': // 終わったら大きく「○体撃破！」
+      if (ev.count > 0) particles.push({ fx: 'banner', text: `${ev.count}体撃破！`, delay: ULT_FX.bannerDelay, life: ULT_FX.bannerDelay + ULT_FX.bannerLife, max: ULT_FX.bannerDelay + ULT_FX.bannerLife });
+      break;
     case 'ultHit': burst(ev.x, ev.y, '#ffd84a', 8, 300, 0.6, 4); break;
     case 'leak': { // 順番に1体ずつ門へ入る演出を予約（同時に着いても減りが1つずつ見える）
       lastLeakAt = Math.min(Math.max(lastLeakAt + GATE.queue, artTime), artTime + GATE.queueMax);
@@ -981,11 +997,11 @@ export function updateEffects(dt) {
     else if (p.chunk) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt; p.rot += p.vr * dt; }
     else if (p.text) { p.y += p.vy * dt; }
     else if (p.body || p.puff) { /* 上で更新済み */ }
-    else if (!p.ring && !p.enter && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost && !p.pillar) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
+    else if (!p.ring && !p.enter && !p.blast && !p.warn && !p.bolt && !p.fall && !p.streak && !p.ghost && !p.pillar && !p.fx) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; }
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
   comboTime -= dt; if (comboTime <= 0) combo = 0;
-  flash = Math.max(0, flash - dt); shake = Math.max(0, shake - dt);
+  flash = Math.max(0, flash - dt); ultFlash = Math.max(0, ultFlash - dt * ULT_FX.flashDecay); shake = Math.max(0, shake - dt);
 }
 
 // チュートリアル2のあと、道の奥に姿を見せる魔王（歩いて止まる）。alpha=現れる濃さ、face=向き
@@ -999,9 +1015,38 @@ export function drawCutsceneBoss(ctx, x, y, walk, alpha, face = 1) {
   ctx.restore();
 }
 
-export function clearEffects() { leakQueue.length = 0; gateHit.clear(); leakText.clear(); lastLeakAt = 0; shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; }
+export function clearEffects() { leakQueue.length = 0; gateHit.clear(); leakText.clear(); lastLeakAt = 0; shotAt.clear(); combo = 0; comboTime = 0; particles.length = 0; flash = 0; shake = 0; ultFlash = 0; }
 
 // 1フレーム分を全部描く。ui = {hoverPad, selected}
+// 必殺魔法の演出（光の柱・衝撃波・「○体撃破！」）。p.delay 秒たってから出る
+function drawUltFx(ctx, p) {
+  const t = p.max - p.life - p.delay; // 出てからの経過秒
+  if (t < 0) return;
+  const U = ULT_FX;
+  if (p.fx === 'pillar') { // 光の柱: 空から一気に落ちて、地面で広がって消える
+    const u = Math.min(1, t / U.pillarFall), fade = Math.max(0, 1 - Math.max(0, t - U.pillarFall) / (U.pillarLife - U.pillarFall));
+    const w = p.w * (0.55 + 0.45 * fade), x0 = p.x - w / 2, h = p.y * u;
+    const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+    g.addColorStop(0, 'rgba(255,200,80,0)'); g.addColorStop(0.3, `rgba(255,236,150,${0.8 * fade})`); g.addColorStop(0.5, `rgba(255,255,255,${fade})`); g.addColorStop(0.7, `rgba(255,236,150,${0.8 * fade})`); g.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = g; ctx.fillRect(x0, 0, w, h);
+    if (u >= 1) { // 着地の光
+      ctx.globalAlpha = fade * 0.8; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.w * (0.8 + 0.8 * (1 - fade)), p.w * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (p.fx === 'wave') { // 衝撃波: 地面をなめるように画面いっぱいへ
+    const u = Math.min(1, t / U.waveLife), r = U.waveR * (1 - (1 - u) * (1 - u)), a = 1 - u;
+    ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = 6 + 22 * a;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+  } else if (p.fx === 'banner') { // 「○体撃破！」: どんと大きく出て、少し縮んで止まり、すっと消える
+    const k = t, pop = k < 0.18 ? 2.4 - 1.4 * (k / 0.18) : 1 + Math.sin((k - 0.18) * 6) * 0.015 * Math.max(0, 1 - k), a = Math.min(1, k / 0.08) * Math.min(1, (U.bannerLife - k) / 0.4);
+    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.translate(WIDTH / 2, HEIGHT * 0.38); ctx.scale(pop, pop); ctx.rotate(-0.04);
+    ctx.font = `900 ${U.bannerSize}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 16; ctx.strokeStyle = '#7a1fa2'; ctx.strokeText(p.text, 0, 0);
+    ctx.lineWidth = 7; ctx.strokeStyle = '#000'; ctx.strokeText(p.text, 0, 0);
+    const g = ctx.createLinearGradient(0, -U.bannerSize / 2, 0, U.bannerSize / 2); g.addColorStop(0, '#fff7c2'); g.addColorStop(1, '#ffb020');
+    ctx.fillStyle = g; ctx.fillText(p.text, 0, 0); ctx.restore();
+  }
+}
+
 export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長押し中の溜め表示
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 16, (Math.random() - 0.5) * shake * 16);
@@ -1029,6 +1074,7 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
   for (const p of particles) {
     const a = Math.max(0, p.life / p.max);
     ctx.globalAlpha = a;
+    if (p.fx) { drawUltFx(ctx, p); ctx.globalAlpha = 1; continue; }
     if (p.body) { // 飛んでいく魔物（つぶれ・伸び・手足ばたばた・はね・転がり）
       ctx.globalAlpha = p.fade;
       const hh = Math.max(0, p.y0 + 0 - p.y);
@@ -1097,6 +1143,7 @@ export function render(ctx, game, ui, now) { // ui.charge = {x,y,k(0〜1)} 長�
     ctx.beginPath(); ctx.arc(c.x, c.y, 20 + (r - 20) * Math.min(1, c.k), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.restore();
+  if (ultFlash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, ultFlash * 1.1)})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
   if (flash > 0) { ctx.fillStyle = `rgba(255,240,180,${Math.min(0.8, flash)})`; ctx.fillRect(0, 0, WIDTH, HEIGHT); }
 }
 
