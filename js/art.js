@@ -546,9 +546,6 @@ function drawMageEvo(ctx, t, evo, now) {
     ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (24 + evo * 2), cy + Math.sin(a) * 9 - 4, 3 + evo * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
-  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-  ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('★'.repeat(evo), cx, cy + 36);
-  ctx.fillStyle = '#ffd84a'; ctx.fillText('★'.repeat(evo), cx, cy + 36);
   ctx.restore();
 }
 
