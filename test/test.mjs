@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { Game, PATH_LENGTH, posAt, lockInfo } from '../js/game.js';
 import { PATH, PATH_WIDTH, PADS, TOWERS, ULTIMATE, START, TOWER_HP, ENEMIES, REPAIR, DIFFICULTY, STAGE_DEFS, STAGE_COUNT, STRIKE, WAVES, TOWER_UPGRADE } from '../js/config.js';
 
+import { BGM_TRACKS, BGM_SCENES } from '../js/config.js';
+import { parseTrack, midiFreq } from '../js/music.js';
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
 const run = (g, sec, dt = 0.05) => { for (let i = 0; i < sec / dt && g.state === 'playing'; i++) g.update(dt); };
@@ -589,4 +591,28 @@ t('エンディング: 3場面の会話（2〜3行以内）とスタッフロー
   const txt = ENDING.credits.map(c => c[1]).join('|');
   for (const w of ['吹き飛ばせ', 'やす', 'Claude', 'Gemini']) assert.ok(txt.includes(w), w);
   assert.equal(ENDING.fin, 'おしまい');
+});
+
+t('必殺魔法: ultDone に倒した数が入り、倒れた敵の kill に ult が付く（強さは同じ）', () => {
+  const g = new Game(); g.gold = 0;
+  const near = []; for (let i = 0; i < 6; i++) { g.enemies.push({ id: 900 + i, type: 'goblin', hp: 26, maxHp: 26, dist: 400 + i * 10, x: 0, y: 0, face: 1, slowUntil: 0, flash: 0, hitT: 0, lat: 0 }); }
+  for (const e of g.enemies) { const p = g.posOn(e, e.dist); e.x = p.x; e.y = p.y; }
+  g.gauge = ULTIMATE.max; g.events.length = 0;
+  assert.equal(g.castUltimate(), true);
+  const done = g.events.filter(e => e.type === 'ultDone');
+  assert.equal(done.length, 1);
+  assert.equal(done[0].count, g.events.filter(e => e.type === 'kill').length);
+  assert.ok(done[0].count >= 1);
+  assert.ok(g.events.filter(e => e.type === 'kill').every(e => e.ult === true));
+  assert.equal(g.events.filter(e => e.type === 'ultimate').length, 1);
+});
+
+t('BGM: 4曲とも読めて、パートの長さがそろい、音が高すぎ・低すぎない', () => {
+  for (const k of ['title', 'battle', 'last', 'ending']) assert.ok(BGM_TRACKS[BGM_SCENES[k]], k);
+  for (const [name, def] of Object.entries(BGM_TRACKS)) {
+    const T = parseTrack(def);
+    assert.ok(T.steps >= 4 * T.barSteps, name + ' は4小節以上');
+    for (const p of T.parts) for (const s of p.steps) if (s) for (const m of s.notes) { const f = midiFreq(T.root + (p.sh || 0) + m); assert.ok(f > 30 && f < 3000, `${name}: ${f}Hz`); }
+    assert.ok(T.stepSec > 0.05 && T.stepSec < 0.6);
+  }
 });

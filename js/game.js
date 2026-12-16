@@ -252,7 +252,9 @@ export class Game {
   castUltimate() {
     if (this.state !== 'playing' || !this.ultimateReady) return false;
     this.gauge = 0;
+    const killsBefore = this.kills;
     this.events.push({ type: 'ultimate' });
+    this.casting = true; // この間に倒れた敵の kill イベントに ult=true を付ける（見た目だけ。強さは変えない）
     for (const e of this.enemies.slice()) {
       if (this.isSafe(e)) continue;
       const def = ENEMIES[e.type];
@@ -263,6 +265,8 @@ export class Game {
       e.dist = Math.max(0, e.dist - kb);
       this.damage(e, def.boss ? ULTIMATE.bossDamage : ULTIMATE.damage, true);
     }
+    this.casting = false;
+    this.events.push({ type: 'ultDone', count: this.kills - killsBefore });
     return true;
   }
 
@@ -277,7 +281,7 @@ export class Game {
       this.kills++;
       this.mana = Math.min(STRIKE.manaMax, this.mana + (def.boss ? STRIKE.bossKillRegen : STRIKE.killRegen));
       const back = this.posOn(e, Math.max(0, e.dist - 30)), bl = Math.hypot(back.x - e.x, back.y - e.y) || 1;
-      this.events.push({ type: 'kill', x: e.x, y: e.y - (def.air ? AIR_ALT : 0), enemy: e.type, bx: (back.x - e.x) / bl, by: (back.y - e.y) / bl, face: e.face });
+      this.events.push({ type: 'kill', x: e.x, y: e.y - (def.air ? AIR_ALT : 0), enemy: e.type, bx: (back.x - e.x) / bl, by: (back.y - e.y) / bl, face: e.face, ...(this.casting ? { ult: true } : {}) });
     }
   }
 
