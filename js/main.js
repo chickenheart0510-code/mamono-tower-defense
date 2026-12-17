@@ -186,7 +186,7 @@ $('ult').onclick = () => game && !dialogOpen && game.castUltimate();
 $('speed').onclick = () => { speed = speed === 1 ? 2 : 1; $('speed').textContent = '×' + speed; };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : '⏸'; };
 const fsEl = document.documentElement;
-if (!fsEl.requestFullscreen) $('fs').style.display = 'none';
+if (!fsEl.requestFullscreen || document.fullscreenEnabled === false) $('fs').style.display = 'none'; // 全画面にできない所（iPhone、全画面を許していない埋め込み）では隠す
 const muteBtn = $('mute');
 const showMute = () => { muteBtn.textContent = sound.isMuted() ? '🔇' : '🔊'; };
 showMute();

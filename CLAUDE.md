@@ -54,6 +54,8 @@
 - BGM（js/bgm.js・js/music.js。曲の中身は config.js の BGM_TRACKS、音量などは BGM）: 効果音と同じく Web Audio でその場で合成（音声ファイルなし）。4曲=タイトル/ステージ/最後の波(ステージ10は魔王戦)=緊張/エンディング。場面の判定は main.js の sceneMusic。曲が変わるときは前の曲をゆっくり小さくしながら次をゆっくり大きく（BGM.fadeOut/fadeIn）。音は効果音の master を通るのでミュートボタンで一緒に消える（設定は既存の localStorage）。スマホは最初のタップで鳴り始める（sound.unlock）。軽さ=音符を少し先まで予約するだけ・ミュート中と画面が隠れている間は鳴らさない。曲データの書き方は config.js の BGM_TRACKS のコメント
 - 必殺魔法の演出（強さ=ULTIMATE は変えず見た目と音だけ。数値は config.js の ULT_FX）: 発動で画面が真っ白→0.5秒スロー（main.js の slowLeft）→空から光の柱→衝撃波→敵がいつもの約1.9倍の距離で吹き飛ぶ（kill イベントの ult=true）→「○体撃破！」（game.js の ultDone イベント）。満タンでボタンが光って「満タン！」の札と音（gaugeFull）。描画は art.js の drawUltFx
 
+- itch.io 公開（release/ 、tools/build-itch.py、tools/check-itch.mjs。説明は release/README.md）: `python3 tools/build-itch.py` で release/mamono-itch.zip（一番上に index.html、軽い絵だけ・テスト/layout/courses を除く）を作り、`node tools/check-itch.mjs` で itch.io の埋め込み(iframe・別origin)を真似てはみ出し・全画面・音・セーブを実ブラウザで確かめる（`--shots` でスクショも撮り直す）。ゲームを直したら zip も作り直す。全画面が許されていない埋め込みでは ⛶ を隠す（main.js）。
+
 ## 構成（ビルド不要・静的ファイル）
 - `index.html` / `style.css` : 画面、縦向き警告。塔ボタンは地図に重ねない（横長の窓=地図の右に縦並び、縦長・細い窓=地図の下に横並び。どちらも全体を縮めて窓に収める）
 - `js/config.js` : 数値データ（タワー、敵、ステージ、道）。バランス調整はここだけ
