@@ -210,6 +210,10 @@ function padAt(ev) {
   (game ? game.pads : []).forEach(([px, py], i) => { if (game.lockedPads.has(i)) return; const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
   return best;
 }
+// 置き場・塔のまわり（塔の背たけぶん上に広い）か。ここを押しても雷は出さない
+function nearPad(p) {
+  return (game ? game.pads : []).some(([px, py]) => Math.abs(p.x - px) < STRIKE.safeX && p.y > py - STRIKE.safeUp && p.y < py + STRIKE.safeDown);
+}
 canvas.addEventListener('pointermove', e => { hoverPad = padAt(e); });
 canvas.addEventListener('pointerleave', () => { hoverPad = -1; });
 const canvasPos = ev => {
@@ -221,12 +225,16 @@ let hold = null;
 canvas.addEventListener('pointerdown', e => {
   hoverPad = padAt(e);
   if (!game || game.state !== 'playing' || paused || dialogOpen) return;
-  const wasOpen = selPad >= 0; selPad = -1;
+  const wasOpen = selPad >= 0, prevSel = selPad; selPad = -1;
   if (hoverPad >= 0) {
-    if (game.towers.some(t => t.pad === hoverPad)) selPad = hoverPad; // 置いてある塔をタップ＝強化・売る・修理のパネル
+    if (game.towers.some(t => t.pad === hoverPad)) {
+      // 開いている塔をもう一度タップ＝強化（大きく押せる。お金が足りなければ何も起きない）。最初のタップはパネルを開くだけ
+      if (wasOpen && prevSel === hoverPad && game.canUpgrade(hoverPad)) game.upgradeTower(hoverPad);
+      selPad = hoverPad;
+    } // 置いてある塔をタップ＝強化・売る・修理のパネル
     else game.placeTower(hoverPad, selected);
-  } else if (wasOpen) {
-    return; // パネルを閉じるだけ（雷は撃たない）
+  } else if (wasOpen || nearPad(canvasPos(e))) {
+    return; // パネルを閉じるだけ／置き場・塔のそば（雷は撃たない）
   } else {
     hold = { ...canvasPos(e), t0: performance.now(), id: e.pointerId };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -256,7 +264,7 @@ function updatePanel() {
   panel.hidden = false;
   const up = $('tp-up'), fix = $('tp-fix');
   const max = t.lv >= TOWER_UPGRADE.maxLevel;
-  up.innerHTML = max ? `強化<small>Lv${t.lv} 最大</small>` : `強化 Lv${t.lv}→${t.lv + 1}<small>${game.upgradeCost(selPad)}G</small>`;
+  up.innerHTML = max ? `強化<small>Lv${t.lv} 最大</small>` : `強化 Lv${t.lv}→${t.lv + 1}<small>${game.upgradeCost(selPad)}G<br>塔を再タップでも</small>`;
   up.disabled = !game.canUpgrade(selPad);
   $('tp-sell').innerHTML = `売る<small>+${game.sellValue(selPad)}G</small>`;
   const cost = game.repairCost(selPad);
