@@ -368,7 +368,7 @@ function frame(nowMs) {
     const cw = $('callwave');
     cw.hidden = !(game.resting && game.state === 'playing');
     cw.classList.toggle('low', !!game.tutorial); // チュートリアル中は隠さず、説明と重ならないよう下にずらす
-    if (!cw.hidden) cw.innerHTML = `次の波を呼ぶ<small>+${Math.floor(game.restLeft * WAVES.bonusPerSec)}G</small>`;
+    if (!cw.hidden) cw.innerHTML = `▶ 次の波を早く呼ぶ<small>早いほどお金がもらえる 💰+${Math.floor(game.restLeft * WAVES.bonusPerSec)}</small>`;
     $('mana').style.width = (game.mana / STRIKE.manaMax * 100) + '%';
     $('gauge').style.width = (game.gauge / 100 * 100) + '%';
     $('ult').classList.toggle('ready', game.ultimateReady);
