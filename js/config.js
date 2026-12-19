@@ -144,6 +144,8 @@ export const STRIKE = {
   // たまに使う切り札: 雷は満タンで2発、隕石は1発。自然回復はゆっくり、ふつうの撃破では回復しない（ボスだけ回復）
   manaMax: 100, manaStart: 100, regenPerSec: 1.25, killRegen: 0, bossKillRegen: 10,
   holdTime: 0.45,   // この秒数以上押し続けると隕石
+  // 押し間違い防止: 置き場・塔のまわりは雷を撃たない（置き場の中心から 左右 safeX / 上 safeUp（塔の背たけ）/ 下 safeDown px）
+  safeX: 46, safeUp: 70, safeDown: 40,
   bolt:   { cost: 40, delay: 0.25, radius: 62,  damage: 55,  bossDamage: 55,  knock: 70 },
   meteor: { cost: 100, delay: 0.7,  radius: 140, damage: 190, bossDamage: 200, knock: 190 },
 };
